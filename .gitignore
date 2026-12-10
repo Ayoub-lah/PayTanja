@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Variables sensibles
+.env
+
+# Big Data
+data/
+logs/
+checkpoints/
+warehouse/
+spark-warehouse/
+metastore_db/
+
+# IDE
+.vscode/
+.idea/
