@@ -29,6 +29,10 @@ x-kafka-env: &kafka-env
 
 services:
 
+  # ==================================================
+  # KAFKA BROKER 1
+  # ==================================================
+
   kafka-1:
     <<: *kafka-common
     container_name: kafka-1
@@ -41,6 +45,10 @@ services:
       KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-1:9092,EXTERNAL://localhost:19092
     volumes:
       - kafka-1-data:/var/lib/kafka/data
+
+  # ==================================================
+  # KAFKA BROKER 2
+  # ==================================================
 
   kafka-2:
     <<: *kafka-common
@@ -55,6 +63,10 @@ services:
     volumes:
       - kafka-2-data:/var/lib/kafka/data
 
+  # ==================================================
+  # KAFKA BROKER 3
+  # ==================================================
+
   kafka-3:
     <<: *kafka-common
     container_name: kafka-3
@@ -68,12 +80,64 @@ services:
     volumes:
       - kafka-3-data:/var/lib/kafka/data
 
+  # ==================================================
+  # APACHE SPARK
+  # ==================================================
+
+  spark:
+    image: apache/spark:3.5.5-scala2.12-java17-python3-ubuntu
+    container_name: spark
+    hostname: spark
+    restart: unless-stopped
+
+    mem_limit: 2g
+    cpus: 2.0
+
+    depends_on:
+      - kafka-1
+      - kafka-2
+      - kafka-3
+
+    environment:
+      SPARK_LOCAL_IP: spark
+      PYSPARK_PYTHON: python3
+      PYSPARK_DRIVER_PYTHON: python3
+      KAFKA_BOOTSTRAP_SERVERS: "kafka-1:9092,kafka-2:9092,kafka-3:9092"
+      KAFKA_TOPIC: transactions
+      HOME: /tmp
+      TZ: UTC
+
+    ports:
+      - "127.0.0.1:4040:4040"
+
+    volumes:
+      - ./spark/jobs:/opt/paytanja/jobs:ro
+      - ./spark/config/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+      - ./spark/checkpoints:/opt/paytanja/checkpoints
+      - spark-ivy-cache:/opt/paytanja/ivy
+
+    networks:
+      - paytanja-network
+
+    command:
+      - sleep
+      - infinity
+
+# ==================================================
+# NETWORK
+# ==================================================
+
 networks:
   paytanja-network:
     name: paytanja-network
     driver: bridge
 
+# ==================================================
+# PERSISTENT VOLUMES
+# ==================================================
+
 volumes:
   kafka-1-data:
   kafka-2-data:
   kafka-3-data:
+  spark-ivy-cache:
