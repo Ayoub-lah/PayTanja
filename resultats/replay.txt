@@ -1,0 +1,10 @@
+BRONZE 301 46
+QUALITE 301 301 0
+GOLD evaluation {"jour":"2026-12-16","regle":"montant_anormal","tp":26,"fp":0,"fn":0,"tn":275,"precision_score":1.0,"rappel":1.0}
+GOLD evaluation {"jour":"2026-12-16","regle":"rafale","tp":20,"fp":0,"fn":0,"tn":281,"precision_score":1.0,"rappel":1.0}
+GOLD kpi_journalier {"jour":"2026-12-16","ville":"Agadir","transactions":62,"total_mad":38000.00,"montant_anormal":6,"rafale":3}
+GOLD kpi_journalier {"jour":"2026-12-16","ville":"Casablanca","transactions":44,"total_mad":26000.00,"montant_anormal":4,"rafale":1}
+GOLD kpi_journalier {"jour":"2026-12-16","ville":"Fès","transactions":44,"total_mad":22250.00,"montant_anormal":3,"rafale":3}
+GOLD kpi_journalier {"jour":"2026-12-16","ville":"Marrakech","transactions":51,"total_mad":35250.00,"montant_anormal":6,"rafale":5}
+GOLD kpi_journalier {"jour":"2026-12-16","ville":"Rabat","transactions":50,"total_mad":23750.00,"montant_anormal":3,"rafale":4}
+GOLD kpi_journalier {"jour":"2026-12-16","ville":"Tanger","transactions":50,"total_mad":27500.00,"montant_anormal":4,"rafale":4}
