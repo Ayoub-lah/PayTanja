@@ -1,42 +1,90 @@
-# PayTanja
+# PayTanja · Détection de fraude en temps réel
 
-Détection de fraude sur des paiements **synthétiques**. Deux règles repèrent les montants anormaux et les rafales de paiements. L’interface montre les alertes, les délais et l’état des services.
+**Mini-projet Big Data réalisé par Ayoub Lahlaibi et EL Mehdi EL Khaldi**
 
-[Rapport illustré (PDF)](docs/Rapport-PayTanja.pdf) · [Soutenance (PPTX)](docs/Soutenance.pptx) · [Résultats Spark (CSV)](resultats/alertes-spark.csv)
+PayTanja simule des paiements dans six villes marocaines. L’application signale les montants inhabituels et les achats trop rapprochés, conserve les opérations pour l’audit et produit un bilan quotidien par ville. Toutes les données sont synthétiques.
 
-![Délais mesurés sur le flux principal](docs/delais.png)
+**Résultat du test de charge** — En cinq minutes, Spark a traité 7 501 paiements. Le consommateur Kafka a reçu les **1 126 alertes en moins de 5 secondes** chacune. La plus lente est arrivée en **4,092 s**.
 
-## Résultats et limites
+[Rapport illustré · 21 pages](docs/Rapport-PayTanja.pdf) · [Soutenance · 14 diapositives](docs/Soutenance.pptx) · [Mesures par alerte · CSV](resultats/alertes-spark.csv) · [Interface hors ligne](resultats/PayTanja.html)
 
-| Scénario | Mesure |
-| --- | --- |
-| Charge isolée de 5 minutes, environ 25 paiements/s | 7 501 paiements, 626 alertes de montant et 500 de rafale |
-| Délai de publication après démarrage | 1 126 sur 1 126 sous 5 s, maximum 4,092 s et 95ᵉ percentile 2,057 s |
-| Flux principal, 7 paiements à Tanger | 7 retrouvés dans Cassandra, 2 alertes détectées en 4,001 s et 1,039 s |
+![Synthèse PayTanja avec le débit, les délais des 1 126 alertes et leur répartition par règle](docs/captures/synthese.png)
 
-Sur le flux principal, le délai va du paiement à la détection Spark. L’affichage dans le navigateur peut prendre davantage de temps. Ces essais ne garantissent ni une latence continue sous cinq secondes ni une stabilité de plusieurs heures. Les règles sont évaluées sur des données générées.
+*La courbe suit les alertes dans leur ordre de réception. Le pic le plus élevé reste 908 ms sous la limite de cinq secondes.*
+
+## Sommaire
+
+[Architecture](#architecture) · [Détection](#détection) · [Installation](#installation) · [Démonstration](#démonstration) · [Interface](#interface) · [Bilan quotidien](#bilan-quotidien) · [Résultats](#résultats) · [Tests](#tests) · [Structure du dépôt](#structure-du-dépôt)
 
 ## Architecture
 
+### Du paiement à l’alerte
+
+Le [générateur Python](producer/generator.py) simule 500 cartes et 100 commerçants. Il vise 25 paiements par seconde. La clé `carte_id` dirige les opérations d’une même carte vers la même partition Kafka, ce qui permet de suivre leur ordre de publication.
+
 ```mermaid
 flowchart LR
-  P[Producteur Python] --> K[Kafka transactions]
-  K --> S[Spark Structured Streaming]
-  S --> A[Kafka alertes]
-  K --> R[Projection Python]
-  R --> C[Cassandra]
-  F[Airflow] --> B[Traitement quotidien]
-  B --> I[Iceberg Bronze / Silver / Gold]
-  K --> M[Surveillance SSH]
-  A --> M
-  M --> U[Interface locale]
+    P["Producteur Python"] --> Q["File SQLite"]
+    Q --> T["Kafka · transactions"]
+    T --> S["Spark Structured Streaming"]
+    G["Moyennes Iceberg Gold"] -.->|Au démarrage| S
+    S --> A["Kafka · alertes"]
+    T --> R["Consommateur Python"]
+    R --> C["Cassandra"]
+    T --> M["Surveillance sur Ubuntu"]
+    A --> M
+    M -->|SSH| U["Interface locale"]
 ```
 
-Kafka utilise trois brokers, six partitions par topic et trois répliques, avec deux répliques synchronisées requises pour les écritures confirmées par tous. Les conteneurs partagent une VM. La démonstration Cassandra utilise un nœud. Voir le [rapport](docs/Rapport-PayTanja.pdf) pour la reprise, le watermark, le modèle de données et les limites de ce déploiement.
+| Composant | Choix technique | Raison |
+| --- | --- | --- |
+| [Producteur](producer/kafka_producer.py) | File SQLite, idempotence et `acks=all` | Conserver les envois en attente et attendre la confirmation des répliques synchronisées. |
+| [Kafka 3.9.1](docker-compose.yml) | 3 brokers, 6 partitions par topic, réplication de 3, au moins 2 répliques synchronisées | Traiter plusieurs cartes en parallèle et tolérer la perte d’un broker si les deux autres restent synchronisés. |
+| [Spark 3.5.5](suite/pipeline.py) | Calcul en temps événementiel et points de sauvegarde | Reprendre les positions de lecture et retrouver les paiements précédents après un arrêt. |
+| [Cassandra 4.1](suite/recent.py) | Partition par carte, dates décroissantes, identifiants croissants | Retrouver les 20 derniers paiements sans parcourir tout l’historique. |
 
-## Démarrer sur Ubuntu
+Les trois brokers partagent la même VM. Une panne de cet hôte interrompt donc tout le cluster. Cassandra utilise un seul nœud dans `dc_tanger`. Avec trois répliques sur des nœuds distincts, `LOCAL_QUORUM` demanderait deux réponses sur trois en lecture et en écriture.
 
-Prévoir Docker avec Compose v2 accessible au compte courant, Git, Python 3.10 avec venv, curl, procps, util-linux, cron et Internet. Le contrôle de charge vérifie notamment 3 Gio de mémoire disponible et plus de 5 Gio libres sur disque. Prévoir de la marge pour les images et les JVM. Les scripts utilisent le chemin `~/PayTanja`.
+### De l’historique au bilan quotidien
+
+Le [DAG Airflow 2.10.5](suite/dags/paytanja_daily.py) pilote Spark. Les tables [Iceberg 1.8.1](suite/pipeline.py) conservent les données à chaque étape.
+
+```mermaid
+flowchart TD
+    CR["Cron · contrôle toutes les 15 minutes"] --> D["DAG paytanja_daily"]
+    D --> B["Bronze · ingestion avec Spark"]
+    T["Kafka · transactions et alertes"] --> B
+    B --> S["Silver · paiements et règles déclenchées"]
+    S --> Q{"Qualité conforme ?"}
+    Q -->|Non| X["Arrêt du calcul Gold"]
+    Q -->|Oui| G["Gold · indicateurs et évaluation"]
+    G --> V["Bilan par date et par ville"]
+    G --> M["Moyennes par carte"]
+    M -.->|À la reprise| F["Détection Spark"]
+```
+
+- **Bronze** élimine les répétitions au sein du micro-lot. Le traitement utilise `MERGE` sur `tx_id` pour les paiements et sur `alerte_id` pour les alertes.
+- **Silver** associe chaque paiement aux règles déclenchées. Le contrôle compare le volume aux identifiants distincts et vérifie les champs obligatoires et les montants positifs.
+- **Gold** calcule les volumes, les montants, le nombre d’alertes par règle et les scores de détection. La moyenne de chaque carte combine la référence initiale et les paiements sans alerte.
+
+## Détection
+
+| Règle | Déclenchement | Exemple |
+| --- | --- | --- |
+| Montant anormal | Le montant dépasse strictement 10 fois la moyenne de la carte. | Avec une moyenne de 350 MAD, 3 500 MAD reste au seuil et 4 000 MAD déclenche une alerte. |
+| Rafale | La même carte effectue un sixième paiement en 60 secondes. | Six achats de 250 MAD à Tanger déclenchent une alerte au sixième achat. |
+
+Spark utilise l’heure du paiement pour calculer la fenêtre de 60 secondes. Le *watermark* de deux minutes laisse une marge aux événements tardifs et borne la durée de conservation de l’état. Une arrivée très tardive peut échapper au calcul.
+
+Chaque alerte porte un identifiant composé du paiement et de la règle. Le champ `fraude_injectee` sert uniquement à l’évaluation. Voir les [règles Spark](spark/jobs/fraud_rules.py) et le [traitement des micro-lots](suite/local_batch.py).
+
+## Installation
+
+### Prérequis sur Ubuntu
+
+Prévoir Git, Docker avec **Compose v2** accessible au compte courant, Python 3.10 avec `venv`, `curl`, `procps`, `util-linux` et un accès Internet. Le bilan automatique utilise `cron`. Les scripts attendent le projet dans `~/PayTanja`.
+
+La VM de référence disposait de 4 processeurs virtuels et d’environ 10 Gio de mémoire. Le [contrôle de charge](suite/health.sh) exige notamment 3 Gio de mémoire disponible et plus de 5 Gio libres sur disque. Prévoir de la marge pour les images Docker et les JVM.
 
 ```bash
 git clone https://github.com/Ayoub-lah/PayTanja.git ~/PayTanja
@@ -44,32 +92,186 @@ cd ~/PayTanja
 bash suite/install.sh
 ```
 
-Le script démarre Kafka, Spark et Cassandra, prépare les environnements Python et Iceberg, puis lance les tests locaux. Attendre `INSTALLATION_OK`. Sur une nouvelle VM, les montages Spark sans accès en écriture sont attribués à l’utilisateur 185 du conteneur. Le code de sortie 75 signale notamment une machine trop chargée ou un verrou occupé.
+Le [script d’installation](suite/install.sh) démarre les trois brokers et Spark, crée les topics `transactions` et `alertes`, puis prépare Cassandra, Iceberg, Airflow et les environnements Python. Il lance ensuite une série de tests locaux. Attendre le message `INSTALLATION_OK`.
 
-### Choisir un scénario
+> Sur une installation neuve, le script peut attribuer les deux répertoires de montage Spark à l’utilisateur 185 du conteneur s’il ne peut pas y écrire. Utiliser une VM dédiée. L’installation complète depuis GitHub sur une VM vierge reste à valider.
 
-- Pour reproduire la mesure isolée, lancer `bash suite/balanced.sh` avant le flux principal, sur une machine au repos.
-- Pour lancer la projection Cassandra et le traitement principal, exécuter `bash suite/online.sh verification`. Le scénario ajoute sept paiements seulement si les deux topics sont vides. Omettre `verification` pour démarrer sans injection.
-- Pour activer le bilan quotidien, lancer `bash suite/install_daily.sh` avec cron actif et une journée à traiter. Le script vérifie le premier traitement et son non-rejeu avant d’ajouter un contrôle toutes les quinze minutes. Retirer cette entrée avec `bash suite/install_daily.sh remove`.
+## Démonstration
 
-### Ouvrir l’interface
+Exécuter les commandes depuis `~/PayTanja` sur Ubuntu. Le test isolé et le flux principal partagent le conteneur Spark. Ne pas les lancer en parallèle.
 
-Après clonage sur le poste de consultation, ouvrir `resultats/PayTanja.html` pour consulter les mesures enregistrées hors ligne. La reconstruction depuis les journaux d’origine nécessite des fichiers locaux exclus du dépôt.
+### 1. Reproduire le test de charge, si souhaité
 
-Pour le direct, vérifier d’abord l’identité de la VM avec `ssh utilisateur@hote`. Depuis la racine du clone, lancer `python -m suite.live_server` avec Python 3 et OpenSSH. Saisir la destination SSH ou définir `PAYTANJA_SSH`. Ouvrir [la surveillance locale](http://127.0.0.1:8765/#direct). Ctrl+C ferme le serveur local.
+Sur une VM au repos, **avant le démarrage du flux principal**, lancer le [profil équilibré](suite/balanced.sh).
 
-Sous Windows, `PayTanjaDirect.cmd` ouvre la surveillance seule. `ServicesPayTanja.cmd` **remplace les scripts Python, Bash et Java de premier niveau dans suite sur la VM** et lance le scénario de vérification. Utiliser cette option sur une copie dédiée sans changements locaux.
+```bash
+bash suite/balanced.sh
+```
 
-![Reprise du flux](docs/reprise.png)
+Le scénario utilise des topics séparés. La préparation du moteur précède les cinq minutes de charge. Les mesures de l’exécution restent dans `data/suite/`.
 
-## Vérifier le code
+### 2. Vérifier le flux principal
+
+```bash
+bash suite/online.sh verification
+```
+
+Le [lanceur](suite/online.sh) vérifie Cassandra, démarre la projection des paiements et lance Spark. Le [scénario de contrôle](suite/live_check.py) ajoute **sept paiements uniquement si les deux topics sont vides**. Si des messages existent déjà, il les conserve et affiche `DONNEES_EXISTANTES`.
+
+Sur des topics vides, vérifier la présence de `SPARK_PRINCIPAL_ACTIF`, de deux lignes `ALERTE_VALIDEE` et des lectures Cassandra pour les cartes `C0400` et `C0401`. Pour démarrer les services sans injection, utiliser `bash suite/online.sh`.
+
+### 3. Générer un flux continu, si souhaité
+
+Après la vérification des sept paiements, lancer le [producteur](producer/main.py) dans un autre terminal. Il écrit dans le topic principal et modifie donc les volumes de la démonstration. Utiliser **Ctrl+C** pour arrêter le producteur.
+
+```bash
+cd ~/PayTanja
+.venv/bin/python -m producer.main
+```
+
+## Interface
+
+**Hors ligne.** Après avoir cloné ou téléchargé le dépôt, ouvrir [resultats/PayTanja.html](resultats/PayTanja.html) dans un navigateur depuis le disque. Cette vue affiche les résultats enregistrés sans connexion à la VM. GitHub affiche le fichier source. Les journaux bruts nécessaires pour reconstruire cette page ne sont pas inclus.
+
+**En direct.** Sur le poste de consultation, installer Python 3 et OpenSSH. Remplacer `utilisateur@hote` par la destination de la VM. Lors de la première connexion, vérifier l’empreinte de la clé SSH, puis quitter la session distante avec `exit`.
+
+```bash
+ssh utilisateur@hote
+```
+
+Depuis la racine de la copie locale du dépôt, lancer le [serveur de surveillance](suite/live_server.py). Saisir la même destination SSH ou renseigner la variable `PAYTANJA_SSH`.
+
+```bash
+python -m suite.live_server
+```
+
+Ouvrir [la surveillance locale](http://127.0.0.1:8765/#direct) et garder le terminal ouvert. **Ctrl+C** ferme le serveur local. La vue en direct distingue les messages récents du journal historique.
+
+![Vue connectée de PayTanja avec les trois brokers, Spark, Cassandra et les alertes après reprise](docs/reprise.png)
+
+*Capture de la VM après reprise du traitement. Les états visibles correspondent au moment de la capture.*
+
+<details>
+<summary>Raccourcis Windows et précautions</summary>
+
+- [PayTanjaDirect.cmd](PayTanjaDirect.cmd) ouvre la surveillance seule.
+- [ServicesPayTanja.cmd](ServicesPayTanja.cmd) envoie les scripts locaux à la VM, démarre les services et lance la vérification. **Il remplace les fichiers Python, Bash et Java de premier niveau dans le dossier distant `suite/`.** Réserver cette option à une copie dédiée sans modifications à conserver.
+
+</details>
+
+<details>
+<summary>Voir le journal filtrable des alertes</summary>
+
+![Journal des alertes avec les règles, les délais et les filtres de recherche](docs/captures/journal-alertes.png)
+
+Le journal permet de rapprocher une alerte du [relevé CSV](resultats/alertes-spark.csv) par son ordre de réception, sa règle et son délai.
+
+</details>
+
+## Bilan quotidien
+
+Le [lanceur quotidien](suite/daily.sh) vérifie les ressources et les verrous. Si le flux principal est actif, le [script de pause et de reprise](suite/handover.sh) compare les positions du dernier lot validé aux positions Kafka avant de demander une pause. Le mode allégé exécute les étapes dans une seule session Spark pour limiter la mémoire utilisée.
+
+Avec `cron` actif et les services démarrés, la commande suivante **modifie la crontab du compte courant**. Elle vérifie une première exécution et contrôle que la seconde reconnaît la journée déjà traitée avant d’installer la planification.
+
+```bash
+bash suite/install_daily.sh
+```
+
+Le message `CRON_OK` confirme l’installation. Cron vérifie toutes les quinze minutes si le bilan du jour est nécessaire. Le DAG suit le calendrier UTC. Une journée vide peut être ignorée. Pour retirer uniquement cette planification, lancer `bash suite/install_daily.sh remove`.
+
+![Bilan manuel des paiements de Tanger et reprise des services après le calcul Airflow](docs/captures/bilan-airflow.png)
+
+*Le bilan manuel du 19 décembre retrouve 7 paiements, 2 alertes et 5 500 MAD à Tanger. L’exécution planifiée concernait la journée du 18 décembre.*
+
+## Résultats
+
+Les essais ci-dessous utilisent des jeux distincts. Leurs volumes ne se cumulent pas.
+
+### Latence sur cinq minutes
+
+| Profil Spark | Alertes sous 5 s | Retards | 95ᵉ percentile en charge | Maximum |
+| --- | ---: | ---: | ---: | ---: |
+| Envoi individuel | 1 115 | 11 | 3,721 s | 5,949 s |
+| Envoi groupé | 1 113 | 13 | 1,436 s | 7,421 s |
+| Rétention prolongée | 911 | 215 | 15,616 s | 21,928 s |
+| **Profil équilibré** | **1 126** | **0** | **2,057 s** | **4,092 s** |
+
+Le profil équilibré utilise deux cœurs, des micro-lots de 1,2 s et des publications groupées. La VM a aussi redémarré entre les essais. On ne peut donc pas attribuer l’amélioration à un seul réglage.
+
+Sur 7 501 paiements, les [mesures individuelles](resultats/alertes-spark.csv) donnent **626 alertes de montant et 500 de rafale**. Le délai va de l’envoi du paiement à la réception de l’alerte par le consommateur Kafka. Le maximum inclut la première alerte. Le démarrage de Spark, environ 42 s, précède le premier envoi.
+
+<details>
+<summary>Comparer les configurations et la lecture Kafka directe</summary>
+
+![Comparaison des délais et des retards selon le mode de traitement](docs/captures/comparaison.png)
+
+Le consommateur Python direct applique les règles avec des moyennes préparées par Spark. Il atteint un maximum de 0,336 s sur un essai séparé. Le résultat de référence du traitement Spark reste 4,092 s.
+
+</details>
+
+### Détection en direct à Tanger
+
+| Carte | Paiements retrouvés dans Cassandra | Règle | Délai de détection |
+| --- | ---: | --- | ---: |
+| C0400 | 1 × 4 000 MAD | Montant anormal | 4,001 s |
+| C0401 | 6 × 250 MAD | Rafale | 1,039 s |
+
+![Délai de détection des deux alertes relevées dans Spark](docs/delais.png)
+
+Ici, `latence_ms` mesure le temps entre le paiement et sa détection dans Spark sur la VM. Cette mesure exclut la réception Kafka et le rafraîchissement du navigateur. Les tests courts ne garantissent pas une latence inférieure à cinq secondes sur plusieurs heures.
+
+### Panne Spark et reprise
+
+Sur la carte `C0100`, cinq paiements arrivent avant l’interruption du processus Spark de test. Kafka reçoit le sixième, `TX6`, pendant la panne. À la reprise, le compteur atteint six et déclenche l’alerte de rafale. Le scénario complet retrouve **36 paiements et 4 alertes**, sans doublon observé.
+
+Une coupure entre la publication Kafka et la validation locale peut cependant provoquer un nouvel envoi. Les consommateurs qui déclenchent une action doivent dédupliquer les alertes par identifiant.
+
+### Historique et qualité des règles
+
+Le 16 décembre 2026, le [premier calcul](resultats/daily.txt), le [rejeu](resultats/replay.txt) et [Airflow](resultats/airflow.txt) donnent les mêmes dix lignes de résultats après tri. Les six villes totalisent **301 paiements, 172 750 MAD et 46 alertes**.
+
+![Montants et volumes par ville dans les indicateurs Gold](docs/captures/activite-villes.png)
+
+| Règle | Cas détectés | Fausses alertes | Cas manqués | Précision | Rappel |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Montant anormal | 26 | 0 | 0 | 100 % | 100 % |
+| Rafale | 20 | 0 | 0 | 100 % | 100 % |
+
+Le générateur reprend les seuils des règles. Ces scores décrivent donc le jeu de test. Il faudrait un échantillon indépendant pour mesurer les erreurs sur des profils de dépenses plus variés.
+
+## Tests
+
+Depuis la racine du dépôt, lancer les six modules de tests locaux. Prévoir un JDK pour le test de publication Java.
 
 ```bash
 python3 -B -m unittest suite.test_monitor suite.test_guard suite.test_daily suite.test_local suite.test_batch suite.test_publisher
 ```
 
-Le JDK permet de tester la publication Java. Les scénarios d’intégration de `tests/` nécessitent les services correspondants. Les validations historiques sont dans [Kafka](docs/kafka-validation.md), [Spark](docs/spark-validation.md) et [le journal des essais](suite/Rapport.md). Les relevés publiés sont ceux des essais sur la VM du projet. L’installation complète sur une VM vierge reste à valider.
+Les scénarios d’intégration du dossier [tests](tests/) nécessitent les services correspondants. Les [contrôles Kafka](docs/kafka-validation.md), les [essais Spark](docs/spark-validation.md) et le [journal technique](suite/Rapport.md) détaillent les validations.
+
+| Symptôme | Vérification |
+| --- | --- |
+| Code de sortie `75` | Lancer `bash suite/health.sh` et vérifier si un traitement détient déjà le verrou Spark. |
+| Aucun nouveau paiement lors de la vérification | Consulter les messages `KAFKA_DISPONIBLE`. Le scénario protège les topics déjà alimentés. |
+| Interface hors connexion | Vérifier la connexion SSH, le dossier distant `~/PayTanja` et la présence de `.venv/bin/python`. |
+| Bilan quotidien en attente | Vérifier `systemctl is-active cron` puis consulter `data/airflow-daily/launch.log` après le premier passage de cron. |
+
+## Structure du dépôt
+
+| Emplacement | Contenu |
+| --- | --- |
+| [docker-compose.yml](docker-compose.yml) | Brokers Kafka, image Spark, volumes et réseau Docker |
+| [producer/](producer/) | Génération des transactions, file SQLite et publication Kafka |
+| [spark/](spark/) | Image Docker, configuration, schémas, règles et gestion de l’état |
+| [suite/](suite/) | Installation, traitement principal, projection Cassandra, tests de charge et surveillance |
+| [suite/dags/](suite/dags/) | DAG Airflow du bilan quotidien |
+| [tests/](tests/) | Scénarios d’intégration, résilience et jeux de référence |
+| [resultats/](resultats/) | Mesures, tableaux de contrôle et interface autonome |
+| [docs/](docs/) | Rapport PDF, présentation PowerPoint, captures et validations techniques |
 
 ## Assistance IA
 
-Codex a contribué au développement, aux tests, au diagnostic de la VM, à l’interface, à la documentation et à la préparation du dépôt public. Les deux commits initiaux ont été repris avec leurs dates et leur contenu, en remplaçant les coordonnées Git par une adresse GitHub de confidentialité.
+GPT a aidé au développement des scripts, aux tests, au diagnostic de la VM et à la rédaction des supports. Les chiffres proviennent des journaux et fichiers de mesure du projet.
+
+Les deux premiers commits conservent leur contenu et leurs dates d’origine. Une adresse GitHub de confidentialité remplace les coordonnées Git locales.
