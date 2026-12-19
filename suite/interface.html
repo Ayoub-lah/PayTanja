@@ -1,0 +1,180 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PayTanja • Analyse des fraudes</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0f4f5;color:#103242;font:16px 'Segoe UI',Arial,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#092b3a;color:white}nav,main{max-width:1400px;margin:auto;padding:0 4%}nav,.line,.tools,.brand,.legend,footer{display:flex;align-items:center;gap:16px}nav{height:76px;gap:20px}.brand{font-size:24px;font-weight:700;letter-spacing:-1px;gap:9px;margin-right:16px}a{height:100%;display:flex;align-items:center;color:#c4d3da;text-decoration:none;font-weight:600;border-bottom:4px solid transparent;padding-top:4px;white-space:nowrap}a.active,a:hover{color:#80ecd2;border-color:#49d8b5}
+nav small{margin-left:auto;color:#bbd7df;border:1px solid #45606c;border-radius:20px;padding:6px 12px;white-space:nowrap}
+h1,h2,p{margin:0}h1{font-size:34px;letter-spacing:-1px}h2{font-size:21px;letter-spacing:-.45px}p,footer,small{color:#506876}p{margin-top:6px}.line,footer{justify-content:space-between}.heading{margin:26px 0 22px}.date{font-size:15px;font-weight:600;color:#34566a;background:#e1ebee;padding:10px 16px;border-radius:7px}
+.grid{display:grid;gap:18px;grid-template-columns:repeat(4,1fr);margin-bottom:18px}.split{grid-template-columns:1.85fr 1fr}.equal{grid-template-columns:1fr 1fr}
+article{background:white;border:1px solid #dbe5e8;box-shadow:0 2px 4px #12334204;border-radius:14px;padding:22px 24px;min-width:0}
+.metric{padding:17px 21px}.metric b{display:block;font-size:34px;margin:4px 0;letter-spacing:-1px}.metric small{font-size:14px}.metric:first-child{background:#0b615d;color:white;border-color:#0b615d}.metric:first-child small{color:#cef3e9}.metric span{font-weight:600}
+button,select,input{font:inherit;color:inherit;background:white;border:1px solid #bdd0d6;padding:9px 14px;border-radius:8px;max-width:100%}button,select{cursor:pointer}button:hover,button.on{background:#e1f5ee;border-color:#138676}button:disabled{opacity:.42;cursor:auto}.primary{background:#0a6e64;color:white;border-color:#0a6e64}.primary:hover{background:#095750}.tools{gap:10px;flex-wrap:wrap}.tools input{width:280px}.legend{font-size:14px;margin-top:12px;gap:18px}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px}
+table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{padding:12px 10px;text-align:right;border-bottom:1px solid #e6ecee}th{font-size:14px;color:#52707c;background:#f4f8f9;font-weight:600}td:first-child,th:first-child{text-align:left}tr:last-child td{border:0}tbody tr:hover{background:#f5faf9}.scroll{overflow:auto;margin:15px 0}.pill{display:inline-block;padding:4px 11px;color:#006358;background:#def5ee;border-radius:20px;font-size:14px;font-weight:600}.warn{background:#fff0da;color:#8b4b0a}footer{font-size:14px;margin:18px 0}.bar{height:12px;background:#e7eff1;border-radius:8px;overflow:hidden;display:flex}.bar i{display:block;height:100%}.teal{background:#0b9983}.blue{background:#536cb0}.orange{background:#e99a3c}.row{margin-top:16px}.row .line{margin-bottom:6px}
+.ring{margin:22px auto;width:180px;height:180px;border-radius:100%;display:grid;place-items:center}.ring div{width:136px;height:136px;border-radius:50%;display:grid;align-content:center;text-align:center;background:white}.ring b{font-size:34px}.pair{margin-top:12px}.pair strong{margin-left:auto}.matrix{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}.matrix div{background:#f0f4f6;border-radius:9px;padding:15px}.matrix b{display:block;font-size:28px}.matrix div:first-child,.matrix div:last-child{background:#dff4ed;color:#075e57}.chart{display:block;width:100%;margin-top:10px}.chart text{font:14px 'Segoe UI';fill:#476470}code{font-size:14px}summary{cursor:pointer}#hint{margin-top:12px;color:#476470;font-size:14px}
+@media(max-width:1050px){nav{overflow:auto;gap:16px}nav small{display:none}.grid{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr}.heading,footer{align-items:flex-start;flex-wrap:wrap}}
+@media(max-width:650px){.grid{grid-template-columns:1fr;gap:10px}h1{font-size:28px}article{padding:16px}.line,.legend{flex-wrap:wrap}.metric b{font-size:28px}}
+@media(min-width:1051px){nav{height:68px}.heading{margin:20px 0 18px}article{padding:18px 22px}td,th{padding:10px}.row{margin-top:13px}.scroll{margin:12px 0}.chart{max-height:271px}footer{margin:14px 0}.ring{margin:19px auto}}
+</style>
+<header><nav><div class="brand"><svg width="34" height="36" viewBox="0 0 34 36"><path fill="#52debe" d="M1 5L17 0l16 5v12q0 11-16 19Q1 28 1 17Z"/><path stroke="#092b3a" stroke-width="3" fill="none" d="M5 18h6l4-8 5 15 4-7h5"/></svg>PayTanja</div></nav></header>
+<main></main>
+<script id="data" type="application/json">__PAYTANJA__</script>
+<script>
+const {review,runs,rows,cities,scores,checks,payments}=JSON.parse(document.querySelector('#data').textContent), r=runs.at(-1), main=document.querySelector('main'), nav=document.querySelector('nav')
+const num=(v,k=0)=>v.toLocaleString('fr-FR',{minimumFractionDigits:k,maximumFractionDigits:k}), sec=v=>num(v/1000,3)+' s', rule=x=>x==='rafale'?'Rafale':'Montant anormal', dot=c=>'<i class="dot '+c+'"></i>'
+const cards=list=>'<div class="grid">'+list.map(([a,b,c])=>'<article class="metric"><span>'+a+'</span><b>'+b+'</b><small>'+c+'</small></article>').join('')+'</div>'
+const table=(labels,values)=>'<div class="scroll"><table><thead><tr>'+labels.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+values.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+const head=(title,sub,date='18 déc. 2026')=>'<div class="line heading"><div><h1>'+title+'</h1><p>'+sub+'</p></div><div class="date">'+date+'</div></div>'
+const foot=src=>'<footer><span>Source · '+src+'</span><span>Tests sur paiements synthétiques · Données archivées</span></footer>'
+const pill=(s,w=false)=>'<span class="pill '+(w?'warn':'')+'">'+s+'</span>'
+const bar=(v,c='teal')=>'<div class="bar"><i class="'+c+'" style="width:'+v+'%"></i></div>'
+const late=m=>m.total-m.ok-Number(m.cold<5000), peak=m=>Math.max(m.cold,m.maximum)
+function chart(){
+ const a=rows.slice(1),pts=[]
+ for(let i=0;i<a.length;i+=15){let v=Math.max(...a.slice(i,i+15).map(x=>x[4]));pts.push([52+i/1110*606,228-v*.04,v,i])}
+ let path=pts.map(p=>p.slice(0,2).join(',')).join(' ')
+ return '<svg viewBox="0 0 680 268" class="chart" aria-label="Délai maximal par groupe de quinze alertes en charge"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#36bda1" stop-opacity=".43"/><stop offset="1" stop-color="#36bda1" stop-opacity=".04"/></linearGradient></defs>'+
+ [0,1,2,3,4,5].map(n=>'<path d="M52 '+(228-n*40)+'h606" stroke="'+(n===5?'#d98428':'#dde6e9')+'" stroke-dasharray="5 4"/><text x="11" y="'+(233-n*40)+'">'+n+' s</text>').join('')+
+ '<polygon points="52,228 '+path+' 658,228" fill="url(#fade)"/><polyline points="'+path+'" stroke="#008775" fill="none" stroke-width="3"/>'+
+ pts.map(([x,y,v,i])=>'<circle cx="'+x+'" cy="'+y+'" r="'+(v===r.maximum?5:3)+'" fill="#008775"><title>Alertes '+(i+1)+' à '+(i+15)+' · '+sec(v)+'</title></circle>').join('')+
+ [1,225,450,675,900,1125].map((v,i)=>'<text x="'+(52+i*121)+'" y="254" text-anchor="middle">'+num(v)+'</text>').join('')+'</svg>'
+}
+function overview(){
+ const m=r.detail.montant_anormal.total
+ return head('Détection de fraude','Spark Structured Streaming · Deux cœurs · Micro-lots de 1,2 seconde')+
+ cards([['Sous 5 secondes',num(r.total-late(r))+' / '+num(r.total),'Première alerte comprise'],['Paiements',num(payments),num(r.rate)+' par seconde sur 5 min'],['Délai maximal',sec(peak(r)),'Seuil strict de 5 secondes'],['95ᵉ percentile',sec(r.p95),'Sur les 1 125 alertes en charge']])+
+ '<div class="grid split"><article><h2>Latence au fil du test</h2><p>Maximum par groupe de 15 alertes, dans l’ordre de réception.</p>'+chart()+'<div class="legend"><span>'+dot('teal')+'Délai maximal</span><span>'+dot('orange')+'Seuil de 5 s</span></div></article><article><h2>Alertes par règle</h2><div class="ring" style="background:conic-gradient(#0b9983 '+m/r.total*100+'%,#536cb0 0)"><div><b>'+num(r.total)+'</b>alertes</div></div>'+
+ [['Montant anormal',m,'teal'],['Rafale',r.total-m,'blue']].map(([s,v,c])=>'<div class="line pair"><span>'+dot(c)+s+'</span><strong>'+num(v)+'</strong>'+num(v/r.total*100,1)+' %</div>').join('')+
+ '<div class="pair"><button onclick="location.hash=\'alertes\'">Consulter les alertes →</button></div></article></div>'+foot(r.file)
+}
+const sum=k=>cities.reduce((s,v)=>s+v[k],0)
+function city(){
+ return head('Activité par ville','Agrégats journaliers Gold · Six villes marocaines','16 déc. 2026')+
+ cards([['Montant cumulé',num(sum('total_mad'))+' MAD','Toutes les villes'],['Paiements',sum('transactions'),'Transactions distinctes'],['Montant anormal',sum('montant_anormal'),'Alertes de montant'],['Rafale',sum('rafale'),'Alertes de fréquence']])+
+ '<div class="grid equal"><article><div class="line"><h2>Répartition par ville</h2><select aria-label="Indicateur" id="unit"><option value="total_mad">Montant en MAD</option><option value="transactions">Paiements</option><option value="alerts">Alertes</option></select></div><div id="bars"></div></article><article><h2>Détail des paiements</h2>'+table(['Ville','Nombre','MAD','Montant¹','Rafale'],cities.map(c=>[c.ville,c.transactions,num(c.total_mad),c.montant_anormal,c.rafale]))+'<small>¹ Nombre d’alertes de montant anormal.</small></article></div>'+foot('Iceberg Gold · daily.txt')
+}
+function rank(){
+ const k=document.querySelector('#unit').value, value=c=>k==='alerts'?c.rafale+c.montant_anormal:c[k],a=[...cities].sort((a,b)=>value(b)-value(a))
+ document.querySelector('#bars').innerHTML=a.map(c=>'<div class="row"><div class="line"><span>'+c.ville+'</span><b>'+num(value(c))+'</b></div>'+bar(100*value(c)/value(a[0]))+'</div>').join('')
+}
+let pos=0,filtered=[]
+function alerts(){
+ return head('Journal des alertes','Recherche par identifiant de paiement · Délais mesurés de l’envoi à la réception Kafka')+
+ '<article><div class="tools"><input id="query" type="search" placeholder="Rechercher un identifiant…" aria-label="Identifiant"><select id="kind" aria-label="Règle"><option value="">Les deux règles</option><option value="rafale">Rafale</option><option value="montant_anormal">Montant anormal</option></select><select id="sort" aria-label="Tri"><option value="slow">Plus lentes en premier</option><option value="time">Ordre de réception</option></select><button id="reset">Réinitialiser</button><button class="primary" id="export">Exporter en CSV</button></div><div id="list"></div></article>'+foot(r.file)
+}
+const el=id=>document.getElementById(id)
+function list(){
+ const k=el('kind').value, q=el('query').value.trim().toLowerCase()
+ filtered=rows.filter(x=>(!k||x[2]===k)&&x[1].includes(q))
+ if(el('sort').value==='slow')filtered.sort((a,b)=>b[4]-a[4])
+ el('list').innerHTML=table(['Paiement','Ordre','Règle','Phase','Délai','Seuil'],filtered.slice(pos,pos+8).map(([n,id,t,f,v])=>['<code>'+id+'</code>',n,dot(t==='rafale'?'blue':'teal')+rule(t),f==='froid'?'Initiale':'Charge','<b>'+sec(v)+'</b>',pill(v<5000?'Sous 5 s':'Retard',v>=5000)]))+
+ '<div class="line"><span>'+(filtered.length?(pos+1)+' à '+Math.min(pos+8,filtered.length)+' sur '+num(filtered.length):'Aucune alerte trouvée')+'</span><div class="tools"><button id="prev" '+(!pos?'disabled':'')+'>← Précédent</button><button id="next" '+(pos+8>=filtered.length?'disabled':'')+'>Suivant →</button></div></div>'
+ el('next').onclick=()=>{pos+=8;list()};el('prev').onclick=()=>{pos-=8;list()};el('export').disabled=!filtered.length
+}
+function performanceView(){
+ return head('Comparaison des latences','Cinq essais indépendants de 300 secondes · 1 126 alertes attendues par essai')+
+ '<article><h2>Délais de bout en bout</h2>'+table(['Traitement','Sous 5 s','Retards','Médiane','P95','Maximum'],runs.map(m=>[m.label,num(m.total-late(m)),pill(late(m)+'',late(m)>0),sec(m.median),sec(m.p95),'<b>'+sec(peak(m))+'</b>']))+'<small>La médiane et le P95 portent sur la charge. Le maximum inclut la première alerte.</small></article>'+
+ '<div class="grid equal" style="margin-top:18px"><article><h2>Évolution du maximum Spark</h2>'+[runs[0],r].map(m=>'<div class="row"><div class="line">'+m.label+'<b>'+sec(peak(m))+'</b></div>'+bar(peak(m)/60,m===r?'teal':'orange')+'</div>').join('')+'</article><article><h2>Conditions du dernier essai</h2><p style="line-height:1.6">Le redémarrage de la VM et les réglages Spark ont changé ensemble. Le démarrage de '+num(r.startup,2)+' s précède la mesure. Le test ne couvre pas plusieurs heures de fonctionnement.</p></article></div>'+foot('Journaux de charge · mesures Spark et Kafka direct')
+}
+function evaluation(){
+ return head('Précision et rappel','Comparaison des alertes aux fraudes injectées dans 301 paiements synthétiques','16 déc. 2026')+
+ '<div class="grid equal">'+scores.map(s=>'<article><h2>'+dot(s.regle==='rafale'?'blue':'teal')+rule(s.regle)+'</h2><div class="matrix">'+[['Vrais positifs',s.tp],['Faux positifs',s.fp],['Faux négatifs',s.fn],['Vrais négatifs',s.tn]].map(([l,v])=>'<div><b>'+v+'</b>'+l+'</div>').join('')+'</div>'+[['Précision',s.precision_score],['Rappel',s.rappel]].map(([l,v])=>'<div class="row"><div class="line">'+l+'<b>'+num(v*100)+' %</b></div>'+bar(v*100,s.regle==='rafale'?'blue':'teal')+'</div>').join('')+'</article>').join('')+'</div><article><h2>Comment lire ces résultats ?</h2><p>Les fraudes simulées reprennent les seuils des règles. Les scores décrivent ce scénario et ne permettent pas de prédire la performance sur des paiements réels.</p></article>'+foot('Iceberg Gold · évaluation par règle')
+}
+function services(){
+ return head('Contrôles archivés des services','Derniers résultats enregistrés dans les journaux du projet · Aucun sondage en direct','16–18 déc. 2026')+
+ '<article><div class="line"><h2>Vérifications du pipeline</h2>'+pill(checks.filter(x=>x[3]).length+' / '+checks.length+' validés')+'</div>'+table(['Composant','Contrôle documenté','Source','Résultat'],checks.map(([s,f,t,ok])=>['<b>'+s+'</b>',ok?t:'Preuve absente',f,pill(ok?'Validé':'À vérifier',!ok)]))+'</article><article style="margin-top:18px"><h2>Limites du suivi</h2><p>Le test Airflow a utilisé des données de démonstration. Le flux principal était vide. Ces journaux ne confirment ni la disponibilité actuelle des services ni la stabilité prolongée de la VM.</p></article>'+foot('Journaux locaux · Ubuntu Server')
+}
+const local=location.protocol==='http:' && ['127.0.0.1','localhost'].includes(location.hostname) && location.port==='8765'
+const esc=x=>String(x??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
+let liveTimer, liveEpoch=0, selected='alertes', filterRule=''
+function direct(){
+ return head('Surveillance en direct','Ubuntu Server · Services toutes les 15 s · Alertes toutes les 2 s','Connexion SSH')+
+ (!local?'<article><h2>Ouvrir la version connectée</h2><p>Lancez PayTanjaDirect.cmd sur le poste Windows et gardez la fenêtre ouverte.</p><p><a style="color:#006358" href="http://127.0.0.1:8765/#direct">Accéder au tableau de bord local →</a></p></article>':
+ '<div id="health">Connexion à Ubuntu…</div><article><div class="line"><h2>Alertes Kafka</h2><div class="tools"><select id="topic" aria-label="Topic Kafka"><option value="alertes">Principal · alertes</option><option value="ptdemo261218203850b25-alert">Démonstration · essai Spark</option></select><select id="liveRule" aria-label="Filtrer les alertes"><option value="">Toutes les règles</option><option value="rafale">Rafale</option><option value="montant_anormal">Montant anormal</option></select></div></div><div id="messages" aria-live="polite"></div></article>')+
+ '<footer><span>Lecture seule · Aucune publication ni validation d’offset</span><span>Les autres onglets présentent les archives</span></footer>'
+}
+const labels={running:'En marche',exited:'Arrêté',paused:'En pause',restarting:'Redémarrage',created:'Créé',unhealthy:'Dégradé',dead:'En échec'}
+function drawLive(d){
+ const s=d.services, states=s.containers, h=el('health'),feed=d.feeds[selected], good=feed.status==='Connecté'
+ const state=k=>states?(labels[states[k]]||states[k]||'Absent'):'Non vérifié'
+ const n=['kafka-1','kafka-2','kafka-3'].filter(k=>states?.[k]==='running').length
+ const af=s.airflow, task=af?.[2],dag=af?.[1]
+ const air=dag==='success'?(task==='skipped'?'Sans données':'Réussi'):dag==='failed'?'Échec':dag==='running'?'En cours':dag?esc(dag):af?'En attente':'Non vérifié'
+ h.innerHTML='<div class="line" style="margin-bottom:15px">'+pill('Ubuntu connecté')+'<small>Relevé VM · '+esc(d.utc.slice(0,19).replace('T',' '))+' UTC &nbsp; / &nbsp; Mémoire disponible '+num(d.ram,1)+' Gio &nbsp; / &nbsp; CPU noyau '+num(d.system,1)+' %</small></div>'+
+ cards([['Kafka',states?n+' / 3':'—','Conteneurs actifs'],['Spark',esc(state('spark')),s.sparkJob===true?'Flux principal détecté':s.sparkJob===false?'Flux principal non détecté':'Conteneur · flux non vérifié'],['Cassandra',esc(state('cassandra')),'État du conteneur'],['Airflow',air,s.cron===true?'Cron actif · DAG quotidien':s.cron===false?'Cron non confirmé':'Planification non vérifiée']])
+ const recent=feed.rows.filter(x=>!filterRule||x.regle===filterRule)
+ const active=selected==='alertes'
+ if(location.hash==='#bilan'&&review){
+   el('messages').innerHTML='<p>'+pill('Test manuel réussi')+' &nbsp; '+esc(review.ville)+' · '+esc(review.jour)+' · Données du flux principal traitées dans un espace isolé</p>'+
+    table(['Traitement','Paiements','Total MAD','Montant anormal','Rafale'],[['Gold',review.transactions,num(review.total_mad),review.montant_anormal,review.rafale]])+
+    '<h2>Reprise de Spark</h2><p>Identifiant de requête conservé · <code>'+esc(review.query)+'</code></p><p>Les volumes Kafka avant et après le test sont identiques. Les indicateurs en haut de page restent en direct.</p>'
+   return
+ }
+ el('messages').innerHTML='<p>'+pill(esc(feed.status),!good)+' &nbsp; '+esc(selected)+(good?' · '+feed.parts+' partitions · '+num(feed.count)+' nouvelles depuis la connexion':'')+'</p>'+
+ (!good?'<p>Lecture Kafka interrompue. Nouvelle tentative automatique.</p>':
+ '<p><small>Les 50 derniers messages au maximum. « Historique » indique une réception antérieure à la connexion.'+(feed.bad?' Messages invalides ignorés : '+feed.bad:'')+'</small></p>'+
+ (recent.length&&location.hash==='#delais'?table(['Paiement','Carte','Règle','Détection UTC','Délai','Seuil'],recent.map(x=>[
+ '<code>'+esc(x.tx_id)+'</code>',esc(x.carte_id),esc(x.regle==='montant_anormal'?'Montant anormal':x.regle==='rafale'?'Rafale':x.regle),esc(x.detected_at?.slice(11,23)),x.latence_ms==null?'—':sec(x.latence_ms),x.latence_ms==null||x.latence_ms<0?'—':pill(x.latence_ms<5000?'Sous 5 s':'Retard',x.latence_ms>=5000)]))+'<small>Délai entre l’heure du paiement et sa détection par Spark. Le transport de l’alerte et l’affichage sont exclus.</small>':
+ recent.length?table(['Horodatage¹','Origine','Carte','Ville','Règle','Montant MAD','Partition / offset'],recent.map(x=>[
+ esc(x.stamp>0?new Date(x.stamp).toISOString().slice(0,19).replace('T',' '):'—'),pill(x.history?'Historique':'Nouvelle',x.history),esc(x.carte_id),esc(x.ville),esc(x.regle==='montant_anormal'?'Montant anormal':x.regle==='rafale'?'Rafale':x.regle),x.montant==null?'—':num(x.montant,2),x.part+' / '+x.offset]))+'<small>¹ Horodatage Kafka en UTC.</small>':
+ '<p style="padding:20px 0">'+(feed.rows.length?'Aucune alerte pour cette règle.':'Aucune alerte reçue sur ce topic.'+(active?' Le lecteur attend les prochains messages. Pour consulter les essais, sélectionnez Démonstration.':''))+'</p>'))
+}
+function connectLive(){
+ const epoch=liveEpoch
+ el('topic').value=selected; el('liveRule').value=filterRule
+ const details=document.createElement('button')
+ details.textContent=location.hash==='#delais'?'Voir les montants':'Délais de détection'
+ details.onclick=()=>{location.hash=location.hash==='#delais'?'direct':'delais'}
+ el('liveRule').parentNode.appendChild(details)
+ details.hidden=selected!=='alertes'
+ if(review&&selected==='alertes'){
+   const link=document.createElement('button')
+   link.textContent=location.hash==='#bilan'?'Voir les alertes':'Bilan Airflow'
+   link.onclick=()=>{location.hash=location.hash==='#bilan'?'direct':'bilan'}
+   el('liveRule').parentNode.appendChild(link)
+   if(location.hash==='#bilan'){
+     el('liveRule').hidden=el('topic').hidden=true
+     el('messages').parentNode.querySelector('h2').textContent='Airflow · Validation du 19 décembre'
+   }
+ }
+ let sample=null
+ el('topic').onchange=()=>{selected=el('topic').value;location.hash=selected==='alertes'?'direct':'demo'}
+ el('liveRule').onchange=()=>{filterRule=el('liveRule').value;if(sample)drawLive(sample)}
+ async function refresh(){
+  try{
+   const response=await fetch('/api/live',{cache:'no-store',signal:AbortSignal.timeout(4000)})
+   const s=await response.json()
+   if(epoch!==liveEpoch)return
+   if(!s.online)throw Error()
+   sample=s.data;drawLive(sample)
+  }catch{
+   if(epoch!==liveEpoch)return
+   sample=null
+   el('health').innerHTML='<article style="margin-bottom:18px">'+pill('VM déconnectée',true)+'<p>Aucun relevé récent. Vérifiez la fenêtre PayTanja - Direct et la connexion SSH.</p></article>'
+   el('messages').innerHTML='<p>Flux indisponible. Les données périmées sont masquées.</p>'
+  }
+  if(epoch===liveEpoch)liveTimer=setTimeout(refresh,2000)
+ }
+ refresh()
+}
+const views=[['direct','Direct',direct],['accueil','Vue générale',overview],['villes','Villes',city],['alertes','Alertes',alerts],['latence','Latence',performanceView],['scores','Évaluation',evaluation],['services','Historique',services]]
+nav.innerHTML+=views.map(([k,s])=>'<a href="#'+k+'">'+s+'</a>').join('')+'<small>PayTanja · 2026</small>'
+function render(){
+ clearTimeout(liveTimer); liveEpoch++
+ if(location.hash==='#demo')selected='ptdemo261218203850b25-alert'
+ if(['#direct','#delais','#bilan'].includes(location.hash))selected='alertes'
+ const [id,title,fn]=views.find(x=>x[0]===(['#demo','#delais','#bilan'].includes(location.hash)?'direct':location.hash.slice(1)))||views[local?0:1]
+ nav.querySelectorAll('a').forEach(a=>a.classList.toggle('active',a.hash==='#'+id))
+ document.title='PayTanja · '+title;main.innerHTML=fn()
+ if(id==='direct'&&local)connectLive()
+ if(id==='villes'){el('unit').onchange=rank;rank()}
+ if(id==='alertes'){
+ const resetPage=()=>{pos=0;list()}
+ el('query').oninput=el('kind').onchange=el('sort').onchange=resetPage
+ el('reset').onclick=()=>{el('query').value=el('kind').value='';el('sort').value='slow';resetPage()}
+ el('export').onclick=()=>{
+ let csv='\ufeffOrdre;Identifiant;Règle;Phase;Délai (ms)\r\n'+filtered.map(([n,i,t,f,v])=>[n,i,rule(t),f,String(v).replace('.',',')].join(';')).join('\r\n')
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='PayTanja-alertes.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+ };resetPage()
+ }
+}
+onhashchange=render;render()
+</script></html>
