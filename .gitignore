@@ -18,3 +18,12 @@ metastore_db/
 # IDE
 .vscode/
 .idea/
+
+.venv-*/
+*.log
+*.sqlite*
+*.key
+*.pem
+*.class
+.env.*
+!.env.example

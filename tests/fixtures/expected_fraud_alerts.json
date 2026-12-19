@@ -1,0 +1,38 @@
+[
+  {
+    "alerte_id": "61552c8a-3d55-4d0e-8b8d-5704d5db8497:rafale",
+    "tx_id": "61552c8a-3d55-4d0e-8b8d-5704d5db8497",
+    "carte_id": "C0001",
+    "regle": "rafale",
+    "score": 1.0,
+    "montant": 250.00,
+    "ville": "Tanger",
+    "ts": "2026-12-11T22:55:21.283Z",
+    "nb_transactions_60s": 6,
+    "moyenne_historique": null
+  },
+  {
+    "alerte_id": "b8be5be9-5f16-4db0-b4e9-c47ea154c167:rafale",
+    "tx_id": "b8be5be9-5f16-4db0-b4e9-c47ea154c167",
+    "carte_id": "C0001",
+    "regle": "rafale",
+    "score": 1.0,
+    "montant": 250.00,
+    "ville": "Tanger",
+    "ts": "2026-12-11T22:55:26.283Z",
+    "nb_transactions_60s": 7,
+    "moyenne_historique": null
+  },
+  {
+    "alerte_id": "39d660b3-9285-4da5-be40-b728144e3385:rafale",
+    "tx_id": "39d660b3-9285-4da5-be40-b728144e3385",
+    "carte_id": "C0005",
+    "regle": "rafale",
+    "score": 1.0,
+    "montant": 250.00,
+    "ville": "Tanger",
+    "ts": "2026-12-11T22:55:26.283Z",
+    "nb_transactions_60s": 6,
+    "moyenne_historique": null
+  }
+]

@@ -1,0 +1,22 @@
+
+# ============================================================
+# PAYTANJA - CONFIGURATION DES REGLES DE FRAUDE
+# ============================================================
+
+RULE_BURST = "rafale"
+
+RULE_ABNORMAL_AMOUNT = "montant_anormal"
+
+BURST_THRESHOLD = 5
+
+BURST_WINDOW_SECONDS = 60
+
+BURST_WINDOW_MS = BURST_WINDOW_SECONDS * 1000
+
+WATERMARK_DELAY_SECONDS = 120
+
+WATERMARK_DELAY_MS = WATERMARK_DELAY_SECONDS * 1000
+
+AMOUNT_MULTIPLIER = 10
+
+DEFAULT_FRAUD_SCORE = 1.0

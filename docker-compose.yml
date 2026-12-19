@@ -84,11 +84,19 @@ services:
   # APACHE SPARK
   # ==================================================
 
+
   spark:
-    image: apache/spark:3.5.5-scala2.12-java17-python3-ubuntu
+    image: paytanja/spark:3.5.5-v1
+
+    build:
+      context: ./spark
+      dockerfile: Dockerfile
+
     container_name: spark
     hostname: spark
+
     restart: unless-stopped
+    init: true
 
     mem_limit: 2g
     cpus: 2.0
@@ -102,8 +110,10 @@ services:
       SPARK_LOCAL_IP: spark
       PYSPARK_PYTHON: python3
       PYSPARK_DRIVER_PYTHON: python3
+
       KAFKA_BOOTSTRAP_SERVERS: "kafka-1:9092,kafka-2:9092,kafka-3:9092"
       KAFKA_TOPIC: transactions
+
       HOME: /tmp
       TZ: UTC
 
@@ -122,6 +132,7 @@ services:
     command:
       - sleep
       - infinity
+
 
 # ==================================================
 # NETWORK
