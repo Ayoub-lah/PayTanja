@@ -201,6 +201,11 @@ def gold():
 try:
     if mode in ("live","bench"):
         streaming()
+    elif mode == "defense":
+        from defense_spark import run_demo
+        history()
+        run_demo(s, os.environ["PT_RUN"], src, dst, root, os.environ["PT_STAGE"],
+                 merge, bronze, silver, gold)
     elif mode=="snapshot":
         history()
         refs=s.table("pt.gold.moyenne_par_carte").select("carte_id","moyenne").limit(501).collect()

@@ -68,10 +68,24 @@ if [[ ${PT_GROUPED:-0} == 1 ]]; then
   docker cp suite/AlertBatch.java spark:/tmp/AlertBatch.java
 fi
 docker cp data/suite/iceberg.jar spark:/tmp/iceberg-$run-$mode.jar
+jars=/tmp/iceberg-$run-$mode.jar
+if [[ $mode == defense ]]; then
+  [[ $run =~ ^ptjury[0-9a-f]{12}$ && ${PT_STAGE:-} =~ ^(avant|panne|reprise)$ ]] || exit 2
+  docker cp suite/defense_spark.py spark:/tmp/defense_spark.py
+  docker cp data/suite/cassandra-assembly.jar spark:/tmp/cassandra-assembly.jar
+  jars+=,/tmp/cassandra-assembly.jar
+  opts+=(--conf spark.cassandra.connection.host=paytanja-cass
+         --conf spark.cassandra.connection.localDC=dc_tanger
+         --conf spark.cassandra.output.consistency.level=LOCAL_QUORUM
+         --conf spark.sql.streaming.noDataMicroBatches.enabled=false
+         --conf spark.ui.enabled=false --conf spark.ui.showConsoleProgress=false
+         --driver-java-options "-XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1")
+fi
 docker compose exec -T -e PT_RUN=$run -e KAFKA_TOPIC=$src -e KAFKA_ALERT_TOPIC=$dst -e PT_ENGINE=${PT_ENGINE:-double} \
+ -e PT_STAGE=${PT_STAGE:-} \
  -e PT_GROUPED=${PT_GROUPED:-0} -e PT_SOBER=${PT_SOBER:-0} -e PT_BALANCED=${PT_BALANCED:-0} -e PYTHONPATH=$jobs spark /opt/spark/bin/spark-submit --master "$master" \
  "${opts[@]}" \
  --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.5 \
- --jars /tmp/iceberg-$run-$mode.jar \
+ --jars "$jars" \
  --py-files /tmp/combined.py,$jobs/fraud_state.py,$jobs/fraud_rules.py,$jobs/fraud_config.py,$jobs/alert_schema.py,$jobs/fraud_sink.py \
  /tmp/paytanja-$run-$mode.py "$mode" "$day"
