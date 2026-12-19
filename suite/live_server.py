@@ -2,12 +2,24 @@
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 import json,subprocess,threading,time
-import os,re,sys,tarfile,tempfile
+import argparse,os,re,sys,tarfile,tempfile
+from suite.defense import isolated
 
 ROOT=Path(__file__).resolve().parents[1]
 HOST='127.0.0.1'
 PORT=8765
 snapshot=(0,None)
+
+
+def dashboard(jury=None):
+    html=(ROOT/'resultats/PayTanja.html').read_text(encoding='utf-8')
+    if jury:
+        topic=isolated(jury)+'-alert'
+        # Seul le sélecteur en direct change. Conserver les mesures historiques.
+        html=html.replace('value="ptdemo261218203850b25-alert"',f'value="{topic}"')
+        html=html.replace("selected='ptdemo261218203850b25-alert'",f"selected='{topic}'")
+        html=html.replace("Démonstration · essai Spark",f"Soutenance · {jury}")
+    return html.encode('utf-8')
 
 
 def current():
@@ -23,7 +35,7 @@ class Page(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         if self.path=='/':
-            body=(ROOT/'resultats/PayTanja.html').read_bytes()
+            body=dashboard(self.server.jury)
             kind='text/html'
         elif self.path=='/api/live':
             body=json.dumps(current()).encode()
@@ -43,17 +55,26 @@ class Page(BaseHTTPRequestHandler):
 
 def main():
     global snapshot
+    parser=argparse.ArgumentParser()
+    modes=parser.add_mutually_exclusive_group()
+    modes.add_argument('--services',action='store_true')
+    modes.add_argument('--jury',type=isolated,help="Identifiant affiché par defense.sh")
+    args=parser.parse_args()
     target=os.getenv("PAYTANJA_SSH") or input("SSH (utilisateur@hote) > ").strip()
     if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*",target):
         raise SystemExit("Adresse SSH invalide")
     http=ThreadingHTTPServer((HOST,PORT),Page)
+    http.jury=args.jury
     threading.Thread(target=http.serve_forever,daemon=True).start()
-    print(f'PayTanja   http://{HOST}:{PORT}/#direct   |   Ctrl+C pour fermer')
+    view='demo' if args.jury else 'direct'
+    print(f'PayTanja   http://{HOST}:{PORT}/#{view}   |   Ctrl+C pour fermer')
     try:
         while True:
-            deploy='--services' in sys.argv
+            deploy=args.services
             with (tempfile.TemporaryFile() if deploy else (ROOT/'suite/monitor.py').open('rb')) as script:
                 remote='cd ~/PayTanja && .venv/bin/python -u -'
+                if args.jury:
+                    remote+=' '+args.jury
                 if deploy:
                     with tarfile.open(fileobj=script,mode='w') as archive:
                         for f in (ROOT/'suite').glob('*'):

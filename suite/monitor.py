@@ -133,4 +133,8 @@ def main():
 
 
 if __name__=='__main__':
+    if len(sys.argv)>1:
+        from suite.defense import isolated
+        TOPICS=('alertes',isolated(sys.argv[1])+'-alert')
+        streams={t:dict(status='Connexion',rows=[],count=0,bad=0) for t in TOPICS}
     main()
