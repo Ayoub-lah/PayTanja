@@ -47,7 +47,7 @@ def check_alerts(txs, alerts):
 
 def read_topic(topic, group):
     from confluent_kafka import Consumer, TopicPartition
-    client = Consumer({"bootstrap.servers": KAFKA_BOOTSTRAP_SERVERS,
+    client = Consumer({"bootstrap.servers": KAFKA_BOOTSTRAP_SERVERS, "broker.address.family": "v4",
                        "group.id": group, "enable.auto.commit": False,
                        "allow.auto.create.topics": False})
     try:
@@ -83,7 +83,7 @@ def read_topic(topic, group):
 
 def publish(topic, txs):
     from confluent_kafka import Producer
-    producer = Producer({"bootstrap.servers": KAFKA_BOOTSTRAP_SERVERS, "acks": "all",
+    producer = Producer({"bootstrap.servers": KAFKA_BOOTSTRAP_SERVERS, "broker.address.family": "v4", "acks": "all",
                          "enable.idempotence": True})
     errors = []
     for tx in txs:
