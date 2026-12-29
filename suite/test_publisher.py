@@ -49,7 +49,9 @@ public class Check {
             for name,src in (("ProducerRecord",record),("KafkaProducer",producer),("Check",test)):
                 (Path(tmp)/(name+".java")).write_text(src,encoding="utf8")
             source=Path(__file__).resolve().with_name("AlertBatch.java")
-            subprocess.run(["javac","-encoding","UTF-8","-d",tmp,str(source),
+            # Toutes les sources sont explicites. Empêcher javac 11 de relire les
+            # doublures Kafka à la racine comme des classes sans package.
+            subprocess.run(["javac","-encoding","UTF-8","-sourcepath","","-d",tmp,str(source),
                             "ProducerRecord.java","KafkaProducer.java","Check.java"],
                            cwd=tmp,check=True,timeout=30)
             subprocess.run(["java","-cp",tmp,"Check"],cwd=tmp,check=True,timeout=15)
