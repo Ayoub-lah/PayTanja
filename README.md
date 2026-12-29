@@ -18,6 +18,8 @@ PayTanja simule des paiements dans six villes marocaines. L’application signal
 
 ## Architecture
 
+Deux profils partagent les mêmes règles. Le **profil équilibré** sert aux mesures de latence et au flux principal. Le **profil de soutenance** exécute la jointure Spark avec Gold et écrit directement depuis Spark dans Cassandra et Iceberg. Le [schéma de soutenance et la justification des choix](docs/Soutenance.md#comparaison-des-profils) détaillent les différences.
+
 ### Du paiement à l’alerte
 
 Le [générateur Python](producer/generator.py) simule 500 cartes et 100 commerçants. Il vise 25 paiements par seconde. La clé `carte_id` dirige les opérations d’une même carte vers la même partition Kafka, ce qui permet de suivre leur ordre de publication.
@@ -82,7 +84,7 @@ Chaque alerte porte un identifiant composé du paiement et de la règle. Le cham
 
 ### Prérequis sur Ubuntu
 
-Prévoir Git, Docker avec **Compose v2** accessible au compte courant, Python 3.10 avec `venv`, `curl`, `procps`, `util-linux` et un accès Internet. Le bilan automatique utilise `cron`. Les scripts attendent le projet dans `~/PayTanja`.
+Prévoir Git, Docker avec **`docker compose`** (plugin v2 ou ultérieur) accessible au compte courant, Python 3.10 avec `venv`, `curl`, `procps`, `util-linux` et un accès Internet. Le bilan automatique utilise `cron`. Les scripts attendent le projet dans `~/PayTanja`.
 
 La VM de référence disposait de 4 processeurs virtuels et d’environ 10 Gio de mémoire. Le [contrôle de charge](suite/health.sh) exige notamment 3 Gio de mémoire disponible et plus de 5 Gio libres sur disque. Prévoir de la marge pour les images Docker et les JVM.
 
@@ -94,11 +96,23 @@ bash suite/install.sh
 
 Le [script d’installation](suite/install.sh) démarre les trois brokers et Spark, crée les topics `transactions` et `alertes`, puis prépare Cassandra, Iceberg, Airflow et les environnements Python. Il lance ensuite une série de tests locaux. Attendre le message `INSTALLATION_OK`.
 
-> Sur une installation neuve, le script peut attribuer les deux répertoires de montage Spark à l’utilisateur 185 du conteneur s’il ne peut pas y écrire. Utiliser une VM dédiée. L’installation complète depuis GitHub sur une VM vierge reste à valider.
+> Sur une installation neuve, le script peut attribuer les deux répertoires de montage Spark à l’utilisateur 185 du conteneur s’il ne peut pas y écrire. Utiliser une VM dédiée. [Voir les résultats sur une VM Ubuntu vierge](docs/Validation-Ubuntu.md).
 
 ## Démonstration
 
-Exécuter les commandes depuis `~/PayTanja` sur Ubuntu. Le test isolé et le flux principal partagent le conteneur Spark. Ne pas les lancer en parallèle.
+Exécuter les commandes depuis `~/PayTanja` sur Ubuntu. Les essais et le flux principal partagent le conteneur Spark. Ne pas les lancer en parallèle.
+
+### Soutenance avec arrêt et reprise de Spark
+
+Suivre le [guide de soutenance](docs/Soutenance.md) sur une VM au repos après l’installation et **avant** le lancement du flux principal.
+
+```bash
+bash suite/defense.sh --panne
+```
+
+Seule la JVM Spark de l’essai isolé s’arrête brutalement après le premier lot validé. Sans `--panne`, l’arrêt est propre. Le script publie le sixième paiement de la carte C0401 pendant l’arrêt, relance la requête depuis son checkpoint, vérifie les identifiants des sept paiements et des deux alertes, puis rejoue les données dans Bronze. Le résultat attendu est `SOUTENANCE_OK`.
+
+Pour afficher ces alertes dans le navigateur, reprendre la commande `python -m suite.live_server --jury IDENTIFIANT` affichée lors du démarrage et ouvrir [le journal de démonstration](http://127.0.0.1:8765/#demo). Les identifiants d’essai, les topics et les sauvegardes sont indépendants du flux principal.
 
 ### 1. Reproduire le test de charge, si souhaité
 
@@ -242,10 +256,11 @@ Le générateur reprend les seuils des règles. Ces scores décrivent donc le je
 
 ## Tests
 
-Depuis la racine du dépôt, lancer les six modules de tests locaux. Prévoir un JDK pour le test de publication Java.
+Depuis la racine du dépôt, lancer les tests locaux. Prévoir un JDK pour le test de publication Java.
 
 ```bash
-python3 -B -m unittest suite.test_monitor suite.test_guard suite.test_daily suite.test_local suite.test_batch suite.test_publisher
+python3 -B -m unittest suite.test_monitor suite.test_guard suite.test_daily suite.test_local suite.test_batch suite.test_publisher suite.test_defense
+python3 -B tests/test_fraud_rules.py
 ```
 
 Les scénarios d’intégration du dossier [tests](tests/) nécessitent les services correspondants. Les [contrôles Kafka](docs/kafka-validation.md), les [essais Spark](docs/spark-validation.md) et le [journal technique](suite/Rapport.md) détaillent les validations.
