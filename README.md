@@ -1,20 +1,48 @@
-# PayTanja · Détection de fraude en temps réel
+<div align="center">
 
-**Mini-projet Big Data réalisé par Ayoub Lahlaibi et EL Mehdi EL Khaldi**
+# PayTanja
 
-PayTanja simule des paiements dans six villes marocaines. L’application signale les montants inhabituels et les achats trop rapprochés, conserve les opérations pour l’audit et produit un bilan quotidien par ville. Toutes les données sont synthétiques.
+**Détection de fraude en temps réel sur les paiements par carte**
 
-**Résultat du test de charge** — En cinq minutes, Spark a traité 7 501 paiements. Le consommateur Kafka a reçu les **1 126 alertes en moins de 5 secondes** chacune. La plus lente est arrivée en **4,092 s**.
+Mini-projet Big Data · Réalisé par **Ayoub Lahlaibi** et **El Mehdi El Khaldi**
 
-[Rapport illustré · 21 pages](docs/Rapport-PayTanja.pdf) · [Soutenance · 14 diapositives](docs/Soutenance.pptx) · [Mesures par alerte · CSV](resultats/alertes-spark.csv) · [Interface hors ligne](resultats/PayTanja.html)
+[Rapport PDF](docs/Rapport-PayTanja.pdf) · [Présentation PowerPoint](docs/Soutenance.pptx) · [Guide de soutenance](docs/Soutenance.md) · [Validation sur Ubuntu](docs/Validation-Ubuntu.md)
 
-![Synthèse PayTanja avec le débit, les délais des 1 126 alertes et leur répartition par règle](docs/captures/synthese.png)
+</div>
 
-*La courbe suit les alertes dans leur ordre de réception. Le pic le plus élevé reste 908 ms sous la limite de cinq secondes.*
+PayTanja simule les paiements de **500 cartes** auprès de **100 commerçants** dans **six villes marocaines**. Le système signale les montants inhabituels et les achats rapprochés, conserve les transactions pour l’audit et produit chaque jour un bilan par ville. Toutes les données sont synthétiques.
+
+## Résultats clés
+
+Lors du [test de charge de cinq minutes](#latence-sur-cinq-minutes), le consommateur Kafka a reçu les **1 126 alertes en moins de cinq secondes** chacune.
+
+| Paiements traités | Alertes de montant | Alertes de rafale | Délai maximal | Alertes hors délai |
+| ---: | ---: | ---: | ---: | ---: |
+| 7 501 | 626 | 500 | 4,092 s | 0 |
+
+![Tableau de bord PayTanja montrant le débit et les délais de réception des alertes](docs/captures/synthese.png)
+
+*Le délai va de l’envoi du paiement à la réception de l’alerte dans Kafka. Le démarrage de Spark précède la mesure.* [Consulter les 1 126 mesures au format CSV](resultats/alertes-spark.csv)
 
 ## Sommaire
 
-[Architecture](#architecture) · [Détection](#détection) · [Installation](#installation) · [Démonstration](#démonstration) · [Interface](#interface) · [Bilan quotidien](#bilan-quotidien) · [Résultats](#résultats) · [Tests](#tests) · [Structure du dépôt](#structure-du-dépôt)
+| Objectif | Sections |
+| --- | --- |
+| Comprendre le projet | [Règles de détection](#détection) · [Architecture](#architecture) |
+| Reproduire la démonstration | [Installation](#installation) · [Panne et reprise](#démonstration) · [Interface](#interface) |
+| Exploiter le pipeline | [Bilan quotidien](#bilan-quotidien) · [Tests](#tests) · [Dépannage](#dépannage) |
+| Examiner les preuves | [Résultats détaillés](#résultats) · [Structure du dépôt](#structure-du-dépôt) · [Assistance IA](#assistance-ia) |
+
+## Détection
+
+| Règle | Déclenchement | Exemple |
+| --- | --- | --- |
+| Montant anormal | Le montant dépasse strictement 10 fois la moyenne de la carte. | Avec une moyenne de 350 MAD, 3 500 MAD reste au seuil et 4 000 MAD déclenche une alerte. |
+| Rafale | Une même carte dépasse cinq paiements dans une fenêtre de 60 secondes. | Six achats de 250 MAD à Tanger déclenchent une alerte au sixième achat. |
+
+Spark utilise l’heure du paiement pour calculer la fenêtre de 60 secondes. Le *watermark* de deux minutes laisse une marge aux événements tardifs et borne la durée de conservation de l’état. Une arrivée très tardive peut échapper au calcul.
+
+Chaque alerte contient le paiement concerné (`tx_id`), la règle (`regle`) et un score de 1 lorsque la règle se déclenche. La clé `alerte_id` associe le paiement à la règle. Le champ `fraude_injectee` sert uniquement à l’évaluation. Voir les [règles Spark](spark/jobs/fraud_rules.py) et le [traitement des micro-lots](suite/local_batch.py).
 
 ## Architecture
 
@@ -22,7 +50,9 @@ Deux profils partagent les mêmes règles. Le **profil équilibré** sert aux me
 
 ### Du paiement à l’alerte
 
-Le [générateur Python](producer/generator.py) simule 500 cartes et 100 commerçants. Il vise 25 paiements par seconde. La clé `carte_id` dirige les opérations d’une même carte vers la même partition Kafka, ce qui permet de suivre leur ordre de publication.
+Le schéma décrit le profil équilibré utilisé pour le flux principal.
+
+Le [générateur Python](producer/generator.py) vise 25 paiements par seconde. La clé `carte_id` dirige les opérations d’une même carte vers la même partition Kafka, ce qui permet de suivre leur ordre de publication.
 
 ```mermaid
 flowchart LR
@@ -69,17 +99,6 @@ flowchart TD
 - **Silver** associe chaque paiement aux règles déclenchées. Le contrôle compare le volume aux identifiants distincts et vérifie les champs obligatoires et les montants positifs.
 - **Gold** calcule les volumes, les montants, le nombre d’alertes par règle et les scores de détection. La moyenne de chaque carte combine la référence initiale et les paiements sans alerte.
 
-## Détection
-
-| Règle | Déclenchement | Exemple |
-| --- | --- | --- |
-| Montant anormal | Le montant dépasse strictement 10 fois la moyenne de la carte. | Avec une moyenne de 350 MAD, 3 500 MAD reste au seuil et 4 000 MAD déclenche une alerte. |
-| Rafale | La même carte effectue un sixième paiement en 60 secondes. | Six achats de 250 MAD à Tanger déclenchent une alerte au sixième achat. |
-
-Spark utilise l’heure du paiement pour calculer la fenêtre de 60 secondes. Le *watermark* de deux minutes laisse une marge aux événements tardifs et borne la durée de conservation de l’état. Une arrivée très tardive peut échapper au calcul.
-
-Chaque alerte porte un identifiant composé du paiement et de la règle. Le champ `fraude_injectee` sert uniquement à l’évaluation. Voir les [règles Spark](spark/jobs/fraud_rules.py) et le [traitement des micro-lots](suite/local_batch.py).
-
 ## Installation
 
 ### Prérequis sur Ubuntu
@@ -102,7 +121,7 @@ Le [script d’installation](suite/install.sh) démarre les trois brokers et Spa
 
 Exécuter les commandes depuis `~/PayTanja` sur Ubuntu. Les essais et le flux principal partagent le conteneur Spark. Ne pas les lancer en parallèle.
 
-### Soutenance avec arrêt et reprise de Spark
+### 1. Simuler une panne pendant la soutenance
 
 Suivre le [guide de soutenance](docs/Soutenance.md) sur une VM au repos après l’installation et **avant** le lancement du flux principal.
 
@@ -110,11 +129,24 @@ Suivre le [guide de soutenance](docs/Soutenance.md) sur une VM au repos après l
 bash suite/defense.sh --panne
 ```
 
-Seule la JVM Spark de l’essai isolé s’arrête brutalement après le premier lot validé. Sans `--panne`, l’arrêt est propre. Le script publie le sixième paiement de la carte C0401 pendant l’arrêt, relance la requête depuis son checkpoint, vérifie les identifiants des sept paiements et des deux alertes, puis rejoue les données dans Bronze. Le résultat attendu est `SOUTENANCE_OK`.
+Le script crée des topics et des points de sauvegarde propres à chaque essai. Avec `--panne`, il interrompt uniquement la JVM Spark de cet essai après validation du premier lot. Sans cette option, Spark s’arrête proprement.
 
-Pour afficher ces alertes dans le navigateur, reprendre la commande `python -m suite.live_server --jury IDENTIFIANT` affichée lors du démarrage et ouvrir [le journal de démonstration](http://127.0.0.1:8765/#demo). Les identifiants d’essai, les topics et les sauvegardes sont indépendants du flux principal.
+| Étape | Ce que le jury peut vérifier |
+| --- | --- |
+| Avant la panne | Un paiement de 4 000 MAD sur C0400 déclenche une alerte. La carte C0401 a effectué cinq achats de 250 MAD. |
+| Pendant l’arrêt | Kafka reçoit le sixième achat de C0401. Le journal affiche `TX6_PUBLIEE_PENDANT_ARRET`. |
+| Après la reprise | Spark retrouve le même identifiant de requête et signale une rafale sur TX6 avec un compteur de six. |
+| Après le rejeu | Bronze conserve sept paiements distincts. Gold totalise 5 500 MAD et deux alertes. Le script affiche `SOUTENANCE_OK`. |
 
-### 1. Reproduire le test de charge, si souhaité
+Pour suivre l’essai, lancer la commande ci-dessous depuis la copie du dépôt sur le poste de présentation. Remplacer `IDENTIFIANT` par la valeur affichée à la ligne `ESSAI`. Les [prérequis de connexion SSH](#interface) s’appliquent aussi à cette vue.
+
+```bash
+python -m suite.live_server --jury IDENTIFIANT
+```
+
+Ouvrir le [journal de démonstration](http://127.0.0.1:8765/#demo). Les horodatages des paiements sont simulés pour maintenir les six achats dans la même minute. Ce scénario vérifie la reprise. Le test suivant mesure la latence.
+
+### 2. Mesurer la latence (facultatif)
 
 Sur une VM au repos, **avant le démarrage du flux principal**, lancer le [profil équilibré](suite/balanced.sh).
 
@@ -124,7 +156,7 @@ bash suite/balanced.sh
 
 Le scénario utilise des topics séparés. La préparation du moteur précède les cinq minutes de charge. Les mesures de l’exécution restent dans `data/suite/`.
 
-### 2. Vérifier le flux principal
+### 3. Vérifier le flux principal
 
 ```bash
 bash suite/online.sh verification
@@ -134,7 +166,7 @@ Le [lanceur](suite/online.sh) vérifie Cassandra, démarre la projection des pai
 
 Sur des topics vides, vérifier la présence de `SPARK_PRINCIPAL_ACTIF`, de deux lignes `ALERTE_VALIDEE` et des lectures Cassandra pour les cartes `C0400` et `C0401`. Pour démarrer les services sans injection, utiliser `bash suite/online.sh`.
 
-### 3. Générer un flux continu, si souhaité
+### 4. Générer un flux continu (facultatif)
 
 Après la vérification des sept paiements, lancer le [producteur](producer/main.py) dans un autre terminal. Il écrit dans le topic principal et modifie donc les volumes de la démonstration. Utiliser **Ctrl+C** pour arrêter le producteur.
 
@@ -145,9 +177,13 @@ cd ~/PayTanja
 
 ## Interface
 
-**Hors ligne.** Après avoir cloné ou téléchargé le dépôt, ouvrir [resultats/PayTanja.html](resultats/PayTanja.html) dans un navigateur depuis le disque. Cette vue affiche les résultats enregistrés sans connexion à la VM. GitHub affiche le fichier source. Les journaux bruts nécessaires pour reconstruire cette page ne sont pas inclus.
+### Consulter les résultats hors ligne
 
-**En direct.** Sur le poste de consultation, installer Python 3 et OpenSSH. Remplacer `utilisateur@hote` par la destination de la VM. Lors de la première connexion, vérifier l’empreinte de la clé SSH, puis quitter la session distante avec `exit`.
+Après avoir cloné ou téléchargé le dépôt, ouvrir [resultats/PayTanja.html](resultats/PayTanja.html) dans un navigateur depuis le disque. Cette vue affiche les résultats enregistrés sans connexion à la VM. GitHub affiche le fichier source. Les journaux bruts nécessaires pour reconstruire cette page ne sont pas inclus.
+
+### Surveiller le flux principal en direct
+
+Sur le poste de consultation, installer Python 3 et OpenSSH. Remplacer `utilisateur@hote` par la destination de la VM. Lors de la première connexion, vérifier l’empreinte de la clé SSH, puis quitter la session distante avec `exit`.
 
 ```bash
 ssh utilisateur@hote
@@ -205,6 +241,8 @@ tail -n 20 data/airflow-daily/launch.log
 
 `CRON_ACTIF` confirme le service et la présence d’une seule entrée conforme. Vérifier ensuite `ETAT_DAG` et `BILAN_CONFIRME`. Le contrôle lit uniquement les exécutions planifiées. Il renvoie le code 3 si la journée est en attente ou en cours et 2 si le DAG a échoué. Dans ce dernier cas, consulter les journaux sous `data/airflow-daily/logs/` avant toute relance. Pour retirer uniquement cette planification, lancer `bash suite/install_daily.sh remove`.
 
+**Validation du 30 décembre 2026.** Après rétablissement du troisième broker Kafka et remise en attente de la tâche en échec, cron a relancé le bilan du 29 décembre. Airflow a enregistré une seule exécution planifiée réussie. Deux appels supplémentaires ont renvoyé `DEJA_TRAITE`. Le [compte rendu de validation](docs/Validation-Ubuntu.md) distingue ce rattrapage en journée du passage à minuit, qui reste à observer.
+
 ![Bilan manuel des paiements de Tanger et reprise des services après le calcul Airflow](docs/captures/bilan-airflow.png)
 
 *Le bilan manuel du 19 décembre retrouve 7 paiements, 2 alertes et 5 500 MAD à Tanger. L’exécution planifiée concernait la journée du 18 décembre.*
@@ -248,7 +286,9 @@ Ici, `latence_ms` mesure le temps entre le paiement et sa détection dans Spark 
 
 ### Panne Spark et reprise
 
-Sur la carte `C0100`, cinq paiements arrivent avant l’interruption du processus Spark de test. Kafka reçoit le sixième, `TX6`, pendant la panne. À la reprise, le compteur atteint six et déclenche l’alerte de rafale. Le scénario complet retrouve **36 paiements et 4 alertes**, sans doublon observé.
+Le [scénario de soutenance](#démonstration) utilise sept paiements. Le rapport présente aussi un essai distinct sur 36 paiements.
+
+Sur la carte `C0100`, cinq paiements arrivent avant l’interruption du processus Spark de test. Kafka reçoit le sixième, `TX6`, pendant la panne. À la reprise, le compteur atteint six et déclenche l’alerte de rafale. Cet essai retrouve quatre alertes sans doublon observé.
 
 Une coupure entre la publication Kafka et la validation locale peut cependant provoquer un nouvel envoi. Les consommateurs qui déclenchent une action doivent dédupliquer les alertes par identifiant.
 
@@ -267,7 +307,7 @@ Le générateur reprend les seuils des règles. Ces scores décrivent donc le je
 
 ## Tests
 
-Depuis la racine du dépôt, lancer les tests locaux. Prévoir un JDK pour le test de publication Java.
+Les **59 tests locaux** ont réussi sur Ubuntu, dont 38 tests des composants et 21 tests des règles de fraude. Pour les reproduire, prévoir un JDK pour le test de publication Java et lancer les commandes depuis la racine du dépôt.
 
 ```bash
 python3 -B -m unittest suite.test_monitor suite.test_guard suite.test_daily suite.test_local suite.test_batch suite.test_publisher suite.test_defense
@@ -275,6 +315,8 @@ python3 -B tests/test_fraud_rules.py
 ```
 
 Les scénarios d’intégration du dossier [tests](tests/) nécessitent les services correspondants. Les [contrôles Kafka](docs/kafka-validation.md), les [essais Spark](docs/spark-validation.md) et le [journal technique](suite/Rapport.md) détaillent les validations.
+
+### Dépannage
 
 | Symptôme | Vérification |
 | --- | --- |
@@ -299,5 +341,3 @@ Les scénarios d’intégration du dossier [tests](tests/) nécessitent les serv
 ## Assistance IA
 
 GPT a aidé au développement des scripts, aux tests, au diagnostic de la VM et à la rédaction des supports. Les chiffres proviennent des journaux et fichiers de mesure du projet.
-
-Les deux premiers commits conservent leur contenu et leurs dates d’origine. Une adresse GitHub de confidentialité remplace les coordonnées Git locales.
