@@ -6,7 +6,7 @@
 
 Mini-projet Big Data · Réalisé par **Ayoub Lahlaibi** et **El Mehdi El Khaldi**
 
-[Rapport PDF](docs/Rapport-PayTanja.pdf) · [Présentation PowerPoint](docs/Soutenance.pptx) · [Guide de soutenance](docs/Soutenance.md) · [Validation sur Ubuntu](docs/Validation-Ubuntu.md)
+[Rapport PDF · 19 pages](docs/Rapport-PayTanja.pdf) · [Source LaTeX](docs/Rapport-PayTanja.tex) · [Présentation PowerPoint](docs/Soutenance.pptx) · [Guide de soutenance](docs/Soutenance.md) · [Validation sur Ubuntu](docs/Validation-Ubuntu.md)
 
 </div>
 
@@ -337,6 +337,17 @@ Les scénarios d’intégration du dossier [tests](tests/) nécessitent les serv
 | [tests/](tests/) | Scénarios d’intégration, résilience et jeux de référence |
 | [resultats/](resultats/) | Mesures, tableaux de contrôle et interface autonome |
 | [docs/](docs/) | Rapport PDF, présentation PowerPoint, captures et validations techniques |
+
+## Recompiler le rapport
+
+Le [rapport PDF](docs/Rapport-PayTanja.pdf) est généré à partir de [Rapport-PayTanja.tex](docs/Rapport-PayTanja.tex). Après avoir cloné le dépôt, exécuter ces commandes avec Tectonic installé.
+
+```bash
+cd docs
+tectonic Rapport-PayTanja.tex
+```
+
+Le premier lancement peut télécharger des dépendances. Avec XeLaTeX, installer les polices TeX Gyre et Latin Modern et compiler deux fois pour résoudre le sommaire. Conserver le dossier `captures/` et le fichier `delais.png` à côté du fichier LaTeX.
 
 ## Assistance IA
 

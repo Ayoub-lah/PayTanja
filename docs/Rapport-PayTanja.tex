@@ -1,0 +1,384 @@
+% PayTanja — compiler depuis docs/ avec Tectonic ou XeLaTeX (deux passes).
+\documentclass[12pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[margin=22mm,top=25mm,bottom=24mm,headheight=16pt,headsep=8mm,footskip=13mm]{geometry}
+\usepackage{graphicx,xcolor,booktabs,tabularx,fancyhdr,tikz,hyperref}
+\usetikzlibrary{arrows.meta,positioning}
+\setmainfont{texgyrepagella-regular.otf}[BoldFont=texgyrepagella-bold.otf,ItalicFont=texgyrepagella-italic.otf]
+\setsansfont{texgyreheros-regular.otf}[BoldFont=texgyreheros-bold.otf]
+\setmonofont{lmmono10-regular.otf}[Scale=0.94]
+\definecolor{navy}{HTML}{0B3040}
+\definecolor{teal}{HTML}{006A63}
+\definecolor{mint}{HTML}{E7F5F2}
+\definecolor{body}{HTML}{203B46}
+\definecolor{dim}{HTML}{47626B}
+\definecolor{light}{HTML}{BDD6D4}
+\hypersetup{pdftitle={PayTanja — Détection de fraude en temps réel},pdfauthor={Ayoub Lahlaibi et El Mehdi El Khaldi},colorlinks=true,linkcolor=teal,urlcolor=teal,bookmarksnumbered=true}
+\newcommand{\repo}[2]{\href{https://github.com/Ayoub-lah/PayTanja/#1}{#2}}
+\newcommand{\src}[2]{\repo{blob/main/#1}{#2}}
+\newcommand{\code}[1]{{\ttfamily\small\detokenize{#1}}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\linespread{1.07}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\sffamily\small\bfseries\color{teal}PayTanja}
+\fancyhead[R]{\sffamily\footnotesize\color{dim}\nouppercase{\rightmark}}
+\fancyfoot[L]{\sffamily\footnotesize\color{dim}Ayoub Lahlaibi \enspace / \enspace El Mehdi El Khaldi}
+\fancyfoot[R]{\sffamily\small\bfseries\color{navy}\thepage}
+\renewcommand{\headrule}{\color{light}\hrule height 0.5pt}
+\newcounter{partie}
+\newcommand{\page}[3]{\clearpage\stepcounter{partie}\phantomsection\label{#1}\pdfbookmark[1]{#3}{m#1}\markright{#2}
+{\sffamily\bfseries\small\color{teal}\ifnum\value{partie}<10 0\fi\thepartie\quad\MakeUppercase{#2}\par}
+{\sffamily\bfseries\fontsize{23}{26}\selectfont\color{navy}#3\par}\vspace{2mm}}
+\newcommand{\sub}[1]{\par\vspace{2mm}{\sffamily\bfseries\large\color{teal}#1\par}\nopagebreak}
+\newcommand{\note}[2]{\par\medskip\begingroup\setlength\fboxsep{10pt}\colorbox{mint}{\parbox{\dimexpr\linewidth-20pt}{\sffamily\small\color{teal}\textbf{#1}\quad\color{body}#2}}\par\endgroup}
+\newcommand{\fig}[3][1]{\par\medskip\refstepcounter{figure}\begingroup\centering
+\includegraphics[width=#1\linewidth]{#2}\par
+\endgroup{\sffamily\footnotesize\color{dim}\textbf{\color{teal}Fig. \thefigure}\enspace #3\par}}
+\newcommand{\entry}[2]{\hyperref[#1]{#2}\enspace\dotfill\enspace\pageref{#1}\par}
+\newcommand{\smalltab}{\sffamily\small\renewcommand{\arraystretch}{1.36}\setlength{\tabcolsep}{5pt}}
+\newcommand{\proof}[1]{\par\vfill{\sffamily\footnotesize\color{dim}\textbf{Sources du projet}\quad #1\par}}
+\newcommand{\barre}{\par{\color{light}\rule{\linewidth}{0.6pt}}\par}
+\begin{document}
+\color{body}\raggedright
+\thispagestyle{empty}
+\pdfbookmark[0]{PayTanja}{titre}
+{\sffamily\color{teal}\bfseries RAPPORT DE MINI-PROJET \hfill BIG DATA}
+\barre
+\vspace*{34mm}
+{\sffamily\bfseries\fontsize{54}{60}\selectfont\color{navy}PayTanja\par}
+\vspace{3mm}
+{\sffamily\fontsize{25}{31}\selectfont\color{teal}Détection de fraude en temps réel\\sur les paiements par carte\par}
+\vspace{10mm}
+{\color{teal}\rule{26mm}{2pt}\par}
+\vspace{13mm}
+{\sffamily\large\color{dim}De la transaction Kafka au bilan quotidien Airflow\par}
+\vfill
+{\sffamily\color{teal}\bfseries RÉALISÉ PAR\par}
+\vspace{3mm}
+{\sffamily\color{navy}\LARGE\bfseries Ayoub Lahlaibi\par El Mehdi El Khaldi\par}
+\vspace{16mm}
+\barre
+{\sffamily\small Décembre 2026\hfill\repo{}{github.com/Ayoub-lah/PayTanja}}
+\clearpage
+\markright{Synthèse}
+\pdfbookmark[1]{Résumé et sommaire}{plan}
+{\sffamily\bfseries\fontsize{25}{29}\selectfont\color{navy}Résumé et sommaire\par}
+\bigskip
+PayTanja étudie deux questions. Peut-on signaler un paiement suspect en moins de cinq secondes sur une seule machine virtuelle ? Après une panne, peut-on reconnaître une série d’achats commencée avant l’arrêt sans compter deux fois le même paiement ?
+
+Sur cinq minutes, Spark a traité \textbf{7\,501 paiements synthétiques}. Le consommateur Kafka a reçu les 1\,126 alertes attendues en moins de cinq secondes chacune. Pendant un autre essai, Spark a retrouvé les cinq premiers achats d’une carte et signalé le sixième dès son traitement après reprise.
+
+\note{Portée des résultats}{Les mesures de délai, l’évaluation des règles et la reprise utilisent trois jeux distincts. Les volumes ne s’additionnent pas. Les données simulées ne permettent pas d’estimer le taux de fraude réel.}
+\sub{Sommaire}
+{\sffamily\small\setlength{\parskip}{5pt}
+\entry{besoin}{01\quad Objectifs et protocole}
+\entry{arch}{02\quad Architecture de la plateforme}
+\entry{ingestion}{03\quad Ingestion et fiabilité Kafka}
+\entry{regles}{04\quad Règles et temps événementiel}
+\entry{service}{05\quad Consultation dans Cassandra}
+\entry{historique}{06\quad Historique Iceberg et qualité}
+\entry{air}{07\quad Orchestration quotidienne}
+\entry{auto}{08\quad Validation de la planification}
+\entry{interface}{09\quad Interface et supervision}
+\entry{reprise}{10\quad Panne, reprise et rejeu}
+\entry{charge}{11\quad Mesure des délais}
+\entry{comp}{12\quad Comparaison des configurations}
+\entry{villes}{13\quad Bilan par ville}
+\entry{scores}{14\quad Précision, rappel et limites}
+\entry{install}{15\quad Installation et démonstration}
+\entry{fin}{16\quad Conclusion et références}
+\entry{annexe}{17\quad Annexe — Deux contrôles complémentaires}
+}
+\page{besoin}{Cadrage}{Objectifs et protocole}
+PayTanja est une application de paiement fictive. Elle simule les achats de 500 cartes auprès de 100 commerçants dans six villes marocaines. L’équipe de contrôle doit pouvoir examiner une alerte pendant l’achat, retrouver les opérations récentes de la carte puis rapprocher le bilan du jour de l’historique.
+
+\sub{Trois usages, trois contrôles}
+{\smalltab
+\begin{tabularx}{\linewidth}{@{}p{32mm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Usage} & \textbf{Question posée} & \textbf{Vérification}\\ \midrule
+Alerte & Quand le consommateur reçoit-il le signal ? & Comparer les heures d’envoi et de réception pour chaque alerte.\\
+Consultation & Quels achats précèdent l’alerte ? & Lire les 20 derniers paiements de la carte dans Cassandra.\\
+Audit & Un paiement a-t-il été compté deux fois ? & Comparer les identifiants avant et après rejeu dans Iceberg.\\
+\bottomrule
+\end{tabularx}\par}
+\sub{Séparer les essais pour interpréter les résultats}
+Le 16 décembre, un jeu contrôlé de 301 opérations a servi à comparer les alertes aux fraudes injectées. Le 18 décembre, un flux de 25 paiements par seconde environ a servi à mesurer le délai de livraison des alertes. Le 29 décembre, sept paiements ont suffi pour isoler l’effet d’une panne entre deux lots.
+
+Le 30 décembre, le lancement automatique a repris les sept paiements des topics principaux de la VM de validation pour calculer le bilan de la veille. Les topics de soutenance restent indépendants des topics principaux.
+
+\sub{Environnement logiciel}
+La plateforme associe Kafka 3.9.1, Spark 3.5.5, Cassandra 4.1, Iceberg 1.8.1 et Airflow 2.10.5. Les mesures décrivent ces versions sur Ubuntu Server 22.04.5. Une migration vers Spark 4.1 et Iceberg 1.12 demanderait de revalider les connecteurs.
+
+\note{Critère de latence}{Une alerte reçue à exactement cinq secondes échoue au test. Le maximum observé importe donc autant que la médiane. Un bon temps moyen peut masquer des retards isolés.}
+\proof{\src{README.md}{Protocole de reproduction} \quad \src{suite/Rapport.md}{Journal des essais} \quad \src{docs/Validation-Ubuntu.md}{Validation sur Ubuntu}}
+
+\page{arch}{Conception}{Architecture de la plateforme}
+Le profil de soutenance relie directement Spark à Kafka, Cassandra et Iceberg. La carte sert de clé de regroupement pour la détection et de clé de consultation pour les achats récents.
+\begin{center}
+\begin{tikzpicture}[every node/.style={font=\sffamily\small,align=center},box/.style={draw=light,fill=mint,rounded corners=3pt,minimum height=12mm,text width=43mm},main/.style={box,fill=navy,text=white,draw=navy},arr/.style={-{Stealth[length=2mm]},thick,teal}]
+\node[box] (p) at (-5.2,0) {Générateur Python\\Paiements simulés};
+\node[box] (k) at (0,0) {Kafka\\Transactions};
+\node[box] (g) at (5.2,0) {Iceberg Gold\\Moyennes par carte};
+\node[main] (s) at (0,-2) {Spark Structured\\Streaming};
+\node[box] (a) at (-5.2,-4) {Kafka\\Alertes};
+\node[box] (c) at (0,-4) {Cassandra\\Achats récents};
+\node[box] (b) at (5.2,-4) {Iceberg Bronze\\Historique};
+\node[box] (u) at (-5.2,-6) {Interface web\\Journal des alertes};
+\node[main] (f) at (5.2,-6) {Airflow et Spark\\Silver, qualité, Gold};
+\draw[arr] (p)--(k);\draw[arr] (k)--(s);\draw[arr] (g.south) |- ([yshift=3mm]s.east);
+\draw[arr] (s)-|(a);\draw[arr] (s)--(c);\draw[arr] ([yshift=-3mm]s.east) -| (b.north);
+\draw[arr] (a)--(u);\draw[arr] (b)--(f);
+\draw[arr,dashed] (a.east) -- ++(.25,0) |- (f.west);
+\end{tikzpicture}
+\end{center}
+{\sffamily\footnotesize\color{dim}Le bilan associe les alertes aux transactions. Les moyennes recalculées sont chargées à la reprise du traitement.\par}
+\sub{Pourquoi deux profils Spark ?}
+Pour la soutenance, Spark joint le flux aux moyennes Gold et conserve l’état avec \code{applyInPandasWithState}. Une seconde requête écrit les lots dans Cassandra et Bronze. Cette séparation permet de vérifier chaque destination avant la panne.
+
+Pour mesurer les délais sur une VM, le profil équilibré charge les 500 moyennes en mémoire. Le pilote conserve l’état par carte dans SQLite et groupe les publications Kafka. Un consommateur Python alimente Cassandra indépendamment. L’historique est consolidé pendant le bilan quotidien.
+\note{Conséquence}{Les 1\,126 délais mesurés concernent le profil équilibré. La démonstration avec état natif Spark vérifie la reprise et la cohérence des écritures.}
+\proof{\src{suite/defense_spark.py}{Profil de soutenance} \quad \src{suite/pipeline.py}{Traitements Spark} \quad \src{suite/local_batch.py}{Micro-lots}}
+
+\page{ingestion}{Flux de données}{Ingestion et fiabilité Kafka}
+Les paiements arrivent dans le topic \code{transactions}. Chaque message porte un identifiant de transaction, une carte, une date UTC, un montant en dirhams, une ville et un commerçant. Le générateur conserve aussi la règle injectée afin d’évaluer les résultats après traitement.
+\sub{Conserver l’ordre utile à la détection}
+Le producteur utilise \code{carte_id} comme clé. Les achats d’une même carte rejoignent ainsi la même partition tant que le partitionnement reste stable. Deux cartes peuvent être traitées en parallèle. L’ordre de publication dans une partition ne garantit toutefois pas que les événements arrivent dans l’ordre de leurs horodatages.
+\fig{captures/trace-03.png}{Extrait du journal de création des topics de charge. Chaque topic comporte six partitions et trois répliques. Les dernières lignes indiquent les volumes observés.}
+\sub{Traiter une interruption du producteur}
+Le producteur principal garde les envois en attente dans SQLite. Il demande un accusé de réception à toutes les répliques synchronisées avec \code{acks=all} et active l’idempotence du client. Une nouvelle tentative réseau dans la même session ne doit donc pas ajouter un second exemplaire du message.
+\note{Tolérance aux pannes}{Le cluster exige au moins deux répliques synchronisées pour accepter les écritures. Une panne de broker est tolérable si les deux autres restent synchronisés. Les trois brokers partagent toutefois la même VM.}
+\proof{\src{producer/kafka_producer.py}{Producteur} \quad \src{docker-compose.yml}{Cluster Docker} \quad \src{docs/kafka-validation.md}{Vérifications Kafka}}
+
+\page{regles}{Détection}{Règles et temps événementiel}
+Le moteur prend sa décision à partir du montant, de la moyenne de référence et de l’historique récent de la carte. Il ne consulte jamais l’étiquette \code{fraude_injectee} pour décider de publier une alerte.
+\sub{Montant inhabituel}
+Une transaction de montant \(m\) déclenche une alerte lorsque \(m>10\bar m_c\), où \(\bar m_c\) désigne la moyenne de référence de la carte. Pour une moyenne de 350 MAD, un achat de 3\,500 MAD reste au seuil. Un achat de 4\,000 MAD le dépasse.
+
+La table Gold associe à chaque carte sa moyenne habituelle. La jointure avec cette référence statique évite de calculer une nouvelle moyenne à chaque paiement. Après le bilan quotidien, la reprise de Spark charge la nouvelle version.
+\sub{Rafale d’achats}
+Pour chaque paiement reçu à l’instant \(t\), Spark compte les achats de la carte dans l’intervalle \(]t-60\,\mathrm{s},\,t]\). Le sixième achat déclenche la règle. Un achat datant exactement de 60 secondes sort de la fenêtre.
+\begin{center}
+\begin{tikzpicture}[font=\sffamily\small]
+\draw[light,very thick] (0,0)--(14,0);
+\foreach \x/\n in {1/1,3.4/2,5.8/3,8.2/4,10.6/5,13/6}{
+\fill[teal] (\x,0) circle (2.6mm);
+\node[above=3mm] at (\x,0) {TX\n};
+\node[below=3mm] at (\x,0) {250 MAD};}
+\draw[navy,line width=1pt] (13,0) circle (4mm);
+\node[teal,below] at (7,-.95) {Six achats sur C0401 en moins d’une minute};
+\end{tikzpicture}
+\end{center}
+Le \textit{watermark} de deux minutes permet de traiter les retards dans les limites de l’état conservé. Un événement trop ancien peut être écarté. Cette marge de deux minutes ne retarde pas systématiquement l’émission d’une alerte.
+\note{Lecture d’une alerte}{Le champ \code{alerte_id} associe l’identifiant du paiement et la règle. Le score vaut 1 lorsque la condition est satisfaite. Il exprime une décision binaire, sans estimation probabiliste.}
+\proof{\src{spark/jobs/fraud_rules.py}{Règles} \quad \src{suite/combined.py}{État par carte} \quad \src{spark/jobs/fraud_config.py}{Paramètres}}
+
+\page{service}{Stockage opérationnel}{Les derniers achats d’une carte}
+L’analyste qui reçoit une alerte doit pouvoir retrouver les opérations précédentes de la carte. La table Cassandra organise donc les paiements selon cette requête. La lecture reste limitée à une partition et renvoie au plus vingt enregistrements.
+\sub{Modèle de lecture}
+{\smalltab
+\begin{tabularx}{\linewidth}{@{}p{43mm}X@{}}
+\toprule
+\textbf{Clé} & \textbf{Effet sur la consultation}\\ \midrule
+\code{carte_id} & Regroupe les transactions d’une carte dans la même partition.\\
+\code{ts DESC} & Place les achats récents en tête du résultat.\\
+\code{tx_id ASC} & Distingue deux paiements partageant le même horodatage.\\
+\bottomrule
+\end{tabularx}\par}
+\begin{verbatim}
+SELECT ts, tx_id FROM transactions_par_carte
+WHERE carte_id = 'C0401' LIMIT 20;
+\end{verbatim}
+\fig{captures/trace-07.png}{Extraits des contrôles Cassandra. La requête bornée a retourné vingt lignes dans chacun de ces essais. Sur le petit jeu de soutenance, C0401 en compte six.}
+\sub{Cohérence et réplication}
+La VM héberge un nœud dans \code{dc_tanger}, avec une seule réplique. La perte de ce nœud interrompt la consultation. En production, trois répliques locales placées sur des machines distinctes permettraient d’utiliser \code{LOCAL_QUORUM} en lecture et en écriture. Chaque opération demanderait deux réponses sur trois.
+\proof{\src{suite/recent.py}{Projection Cassandra} \quad \src{suite/defense.py}{Comparaison des identifiants}}
+
+\page{historique}{Stockage analytique}{Historique Iceberg et qualité}
+Un redémarrage peut entraîner la relecture de données déjà écrites. Le traitement reprend les positions de lecture depuis ses points de sauvegarde et s’appuie sur les identifiants métier pour protéger le contenu des tables.
+\sub{Bronze conserve les événements}
+Spark traite les micro-lots avec \code{foreachBatch}. Il élimine d’abord les répétitions internes au lot, puis effectue un \code{MERGE} sur \code{tx_id} pour les paiements et sur \code{alerte_id} pour les alertes. Une clé déjà présente ne crée pas de ligne supplémentaire.
+\fig{captures/trace-08.png}{Comparaison du premier calcul et du rejeu. Les volumes Bronze restent à 301 paiements et 46 alertes. Les mêmes 301 identifiants passent les contrôles.}
+\sub{Silver rapproche paiements et alertes}
+La couche Silver associe à chaque paiement les règles qui se sont déclenchées. Le contrôle vérifie l’unicité des identifiants, les champs obligatoires et la positivité des montants. Une anomalie bloque le calcul des indicateurs.
+\sub{Gold prépare le bilan et les références}
+Gold regroupe les résultats par jour et par ville. Pour calculer les moyennes par carte, le traitement combine les références initiales et les paiements sans alerte. Exclure les achats signalés limite l’influence des montants extrêmes sur le seuil du lendemain.
+\note{Point de vigilance}{Une fausse alerte écarte aussi un paiement légitime de la moyenne. Si les habitudes d’une carte changent, les références risquent de s’adapter trop lentement.}
+\proof{\src{suite/pipeline.py}{Ingestion, contrôle et agrégats} \quad \src{resultats/daily.txt}{Premier calcul} \quad \src{resultats/replay.txt}{Rejeu}}
+
+\page{air}{Orchestration}{Le bilan quotidien avec Airflow}
+Le DAG \code{paytanja_daily} traite la dernière journée UTC terminée. À minuit, cron appelle le lanceur. Toutes les quinze minutes, il vérifie si le bilan manque encore. Une fois la journée traitée, le lanceur quitte sans démarrer une nouvelle session Spark.
+\fig[0.93]{captures/bilan-airflow.png}{Vue du bilan manuel après reprise des services. Le tableau décrit les résultats archivés. La preuve du lancement planifié repose sur les journaux et la base Airflow de la page suivante.}
+\sub{Partager les ressources de la VM}
+Le lanceur vérifie la mémoire, le disque, la charge et les verrous. Si le flux principal fonctionne, il compare les positions Kafka aux positions validées avant de demander une pause. Après le bilan, il relance la détection avec les références actualisées.
+\sub{Deux modes pour le même calcul}
+Le DAG complet enchaîne Bronze, Silver, contrôle qualité et Gold. Le mode léger les regroupe dans une tâche \code{daily} pour limiter le nombre de JVM. Le calcul Gold conserve le contrôle bloquant.
+\proof{\src{suite/dags/paytanja_daily.py}{DAG Airflow} \quad \src{suite/daily.sh}{Lanceur quotidien} \quad \src{suite/handover.sh}{Pause et reprise}}
+
+\page{auto}{Exploitation}{Validation de la planification}
+Le 30 décembre, la VM de validation a traité les données du 29 décembre. Le test portait sur le rattrapage d’une journée échue. Les heures ci-dessous proviennent du journal UTC de la VM.
+\sub{Incident observé et reprise}
+{\smalltab
+\begin{tabularx}{\linewidth}{@{}p{24mm}X@{}}
+\toprule
+\textbf{Heure} & \textbf{Événement vérifié}\\ \midrule
+18 h 30 & Cron appelle le lanceur. Airflow crée une exécution planifiée. La charge dépasse le seuil accepté à deux reprises.\\
+18 h 32 & Kafka 3 redémarre en boucle. Son fichier de suivi de réplication est illisible. Les deux autres répliques restent synchronisées.\\
+18 h 33 & Après sauvegarde du fichier défectueux, le broker le reconstruit. Les trois répliques se resynchronisent. La tâche en échec est remise en attente manuellement.\\
+18 h 35 & Une entrée cron temporaire appelle le même lanceur. Elle est retirée après le déclenchement.\\
+18 h 36 & Airflow termine le bilan. La tâche et son exécution ont toutes deux l’état \code{success}.\\
+\bottomrule
+\end{tabularx}\par}
+\sub{Preuves de traitement}
+\begin{verbatim}
+ETAT_DAG scheduled__2026-12-29T00:00:00+00:00 success success
+ENTREE_KAFKA 7 2
+BRONZE 7 2
+QUALITE 7 7 0
+JOURNEE_OK 2026-12-30
+\end{verbatim}
+Gold a retrouvé 5\,500 MAD à Tanger, une alerte de montant et une de rafale. Deux nouveaux appels ont renvoyé \code{DEJA_TRAITE}. La base ne contenait qu’une exécution pour cet intervalle.
+\note{Limite de la vérification}{Le prochain départ était prévu le 31 décembre à 00 h 00 UTC. Le rattrapage en journée a été observé. Le passage effectif à minuit reste à vérifier avec la VM allumée.}
+\proof{\src{docs/Validation-Ubuntu.md}{Compte rendu de validation} \quad \src{suite/daily_status.py}{Lecture du statut} \quad \src{suite/install_daily.sh}{Configuration cron}}
+
+
+\page{interface}{Plateforme}{Interface et supervision}
+L’interface propose deux usages. Le mode connecté interroge la VM par SSH pour suivre les services et les alertes. Le mode hors ligne restitue les mesures sauvegardées. Les vues historiques restent consultables pendant une présentation sans accès à Ubuntu.
+\fig{captures/journal-alertes.png}{Journal des 1\,126 alertes du test de charge. Les filtres permettent d’isoler une règle, une phase ou un dépassement du seuil. La colonne de délai indique le temps mesuré jusqu’à la réception Kafka.}
+\sub{Examiner une alerte}
+Pour étudier un cas, l’analyste relève l’identifiant du paiement, la règle et l’heure de réception. Il peut rapprocher ce résultat du fichier CSV de charge. Dans le journal en direct, la partition et la position Kafka permettent de retrouver le message publié.
+\sub{Distinguer l’historique du direct}
+Le collecteur affiche les messages déjà présents au moment de la connexion comme historiques. Il interroge le flux en lecture seule. Les alertes sont actualisées toutes les deux secondes et les services toutes les quinze secondes. Le rafraîchissement du navigateur ajoute donc un délai distinct de celui mesuré dans Kafka.
+\proof{\src{resultats/PayTanja.html}{Interface autonome} \quad \src{suite/live_server.py}{Serveur local} \quad \src{suite/monitor.py}{Collecteur Ubuntu}}
+
+\page{reprise}{Résilience}{Panne, reprise et rejeu}
+Le scénario du 29 décembre vérifie que le moteur conserve l’historique d’une carte après l’arrêt brutal de la JVM de test. Les topics et les points de sauvegarde sont isolés du flux principal.
+\fig[0.96]{captures/soutenance.png}{Capture du journal de soutenance dans Chrome. Les deux alertes étaient déjà présentes lors de la connexion. La carte Airflow concerne le bilan planifié, indépendant de cet essai Spark.}
+\sub{La transaction décisive}
+Avant la panne, un achat de 4\,000 MAD sur C0400 déclenche une alerte. C0401 réalise cinq achats de 250 MAD. Une fois les six paiements confirmés, le moteur s’arrête. Kafka reçoit le sixième achat de C0401 pendant l’arrêt.
+
+Au redémarrage, Spark retrouve le même identifiant de requête. L’alerte de rafale porte l’identifiant de TX6 et un compteur de six. Après rejeu, Bronze conserve sept identifiants distincts et Cassandra retrouve les mêmes paiements.
+\note{Limite de la garantie}{L’arrêt intervient entre deux lots confirmés. Une coupure entre l’envoi Kafka et la validation locale peut répéter une alerte. Un consommateur qui déclenche une action doit vérifier \code{alerte_id}.}
+\proof{\src{suite/defense.sh}{Scénario isolé} \quad \src{suite/defense.py}{Contrôles automatiques} \quad \src{docs/Soutenance.md}{Guide de soutenance}}
+
+\page{charge}{Performances}{Le délai de réception des alertes}
+Le 18 décembre, le producteur a publié 7\,501 paiements en cinq minutes. Le consommateur a reçu 626 alertes de montant et 500 de rafale. Le temps de préparation de Spark, environ 42 secondes, précède l’envoi du premier paiement.
+\fig{captures/synthese.png}{Synthèse du profil équilibré. La courbe suit l’ordre de réception des alertes. Le pic le plus élevé reste sous le seuil de cinq secondes.}
+\sub{Mesurer chaque paiement signalé}
+Le délai commence à l’envoi du paiement et se termine lorsque le consommateur Kafka reçoit l’alerte correspondante. Le calcul inclut la première alerte dans le maximum. Pendant la charge, le 95\textsuperscript{e} percentile atteint 2,057 s.
+\begin{center}
+{\sffamily\bfseries\LARGE\color{teal}1\,126 sur 1\,126 sous le seuil\par}
+{\sffamily\small Maximum de 4,092 s \quad / \quad Marge observée de 908 ms\par}
+\end{center}
+Cette marge vaut pour le jeu mesuré, à cette charge et sur cette configuration. Une exécution plus longue pourrait révéler une dérive des temps de traitement ou de nouvelles périodes de contention.
+\proof{\src{resultats/alertes-spark.csv}{Relevé individuel des délais} \quad \src{suite/balanced.sh}{Essai de charge}}
+
+\page{comp}{Performances}{Comparaison des configurations}
+La publication groupée a réduit le temps de traitement de la majorité des alertes, mais quelques pointes ont suffi à dépasser l’objectif. Pour retenir une configuration, il faut examiner simultanément le nombre de retards et le maximum.
+\fig[0.91]{captures/comparaison.png}{Comparaison des profils dans le tableau de bord. La lecture Kafka directe sert de point de comparaison indépendant des profils Spark.}
+{\smalltab
+\begin{tabularx}{\linewidth}{@{}Xrrr@{}}
+\toprule
+\textbf{Profil Spark} & \textbf{Retards} & \textbf{P95 en charge} & \textbf{Maximum}\\ \midrule
+Envoi individuel & 11 & 3,721 s & 5,949 s\\
+Envoi groupé & 13 & 1,436 s & 7,421 s\\
+Rétention prolongée & 215 & 15,616 s & 21,928 s\\
+\textbf{Équilibré} & \textbf{0} & \textbf{2,057 s} & \textbf{4,092 s}\\
+\bottomrule
+\end{tabularx}\par}
+\sub{Pourquoi le profil équilibré ?}
+Avec deux cœurs, des micro-lots de 1,2 seconde et des publications groupées, il obtient le meilleur maximum. La VM a également redémarré entre les séries. Pour isoler l’effet de chaque paramètre, il faudrait reproduire les essais en ne modifiant qu’un réglage à la fois.
+\proof{\src{suite/Rapport.md}{Journal des configurations et des essais de stabilité}}
+
+\page{villes}{Analyse métier}{Le bilan des six villes}
+Le jeu du 16 décembre permet de vérifier les agrégats indépendamment de la charge. Le calcul initial, le rejeu et le DAG Airflow ont produit les mêmes dix lignes de contrôle après tri.
+\fig[0.89]{captures/activite-villes.png}{Vue par ville. Les longueurs des barres représentent les montants cumulés en MAD. Le tableau permet de les rapprocher du nombre d’achats et d’alertes.}
+{\smalltab
+\begin{tabularx}{\linewidth}{@{}Xrrrr@{}}
+\toprule
+\textbf{Ville} & \textbf{Achats} & \textbf{Total MAD} & \textbf{Montant anormal} & \textbf{Rafale}\\ \midrule
+Agadir & 62 & 38\,000 & 6 & 3\\
+Casablanca & 44 & 26\,000 & 4 & 1\\
+Fès & 44 & 22\,250 & 3 & 3\\
+Marrakech & 51 & 35\,250 & 6 & 5\\
+Rabat & 50 & 23\,750 & 3 & 4\\
+Tanger & 50 & 27\,500 & 4 & 4\\ \midrule
+\textbf{Ensemble} & \textbf{301} & \textbf{172\,750} & \textbf{26} & \textbf{20}\\
+\bottomrule
+\end{tabularx}\par}
+Agadir concentre le montant le plus élevé. Marrakech enregistre le plus d’alertes, avec onze déclenchements pour 51 paiements. Ces écarts reflètent les cas générés pour l’exercice. Ils ne caractérisent pas le risque réel des villes.
+\proof{\src{resultats/daily.txt}{Calcul initial} \quad \src{resultats/replay.txt}{Rejeu} \quad \src{resultats/airflow.txt}{Calcul Airflow}}
+
+\page{scores}{Évaluation}{Précision, rappel et limites}
+Pour chaque règle, Spark compare la prédiction sur Silver au type de fraude injecté. La précision mesure la part des alertes correctes. Le rappel mesure la part des fraudes attendues effectivement signalées.
+\fig[0.87]{captures/evaluation.png}{Sur 301 paiements, le calcul retrouve 26 montants anormaux et 20 rafales, sans faux positif ni faux négatif. La précision et le rappel valent 100\,\% pour chaque règle sur ce jeu.}
+\sub{Comment interpréter ces scores ?}
+Le générateur choisit des exemples compatibles avec les seuils testés. Les scores confirment la logique d’implémentation, mais le jeu ne représente pas la diversité des habitudes de paiement. Un achat exceptionnel et légitime peut dépasser dix fois la moyenne d’une carte peu utilisée.
+
+Une série de petits achats peut aussi être légitime. À l’inverse, un fraudeur qui espace ses paiements peut rester sous le seuil. Si toute une série est étiquetée comme frauduleuse, les cinq premiers achats risquent de compter comme des cas manqués alors que la règle commence au sixième.
+
+Une évaluation indépendante devrait inclure des achats proches des seuils, des événements en retard et des changements d’habitudes. Il faudrait séparer les périodes utilisées pour calculer les moyennes de celles utilisées pour mesurer les erreurs, puis comparer le coût des faux positifs à celui des fraudes manquées.
+\proof{\src{suite/pipeline.py}{Requête Spark sur Silver} \quad \src{resultats/airflow.txt}{Matrices de confusion}}
+
+\page{install}{Reproductibilité}{Installation et démonstration}
+La validation a utilisé Ubuntu Server 22.04.5, quatre processeurs virtuels, 8 Gio de RAM et un disque virtuel de 40 Gio. Le test de planification a également fonctionné avec 6,5 Gio. Prévoir Git, Docker avec Compose, Python 3.10 avec \code{venv}, curl, cron et un accès Internet.
+\sub{1. Installer sur une VM dédiée}
+{\small
+\begin{verbatim}
+git clone https://github.com/Ayoub-lah/PayTanja.git ~/PayTanja
+cd ~/PayTanja
+bash suite/install.sh
+\end{verbatim}
+}
+Attendre \code{INSTALLATION_OK}. Le premier lancement télécharge les images et les dépendances. Exécuter les essais isolés avant de démarrer le flux principal, car ils partagent le même conteneur Spark.
+\sub{2. Démontrer la reprise avant la charge}
+{\small
+\begin{verbatim}
+bash suite/health.sh
+bash suite/defense.sh --panne
+\end{verbatim}
+}
+Repérer \code{SOUTENANCE_OK}. Pour afficher les alertes, ouvrir un second terminal sur le poste de consultation et lancer \code{python -m suite.live_server --jury IDENTIFIANT} avec l’identifiant de l’essai. Vérifier la clé SSH de la VM à la première connexion. Le journal est accessible sur \texttt{127.0.0.1:8765/\#demo}.
+\sub{3. Démarrer le flux et contrôler Airflow}
+{\small
+\begin{verbatim}
+bash suite/online.sh verification
+bash suite/install_daily.sh status
+\end{verbatim}
+}
+Le scénario principal injecte sept paiements seulement si les deux topics sont vides. Sur une nouvelle VM, \code{bash suite/install_daily.sh} installe la tâche cron du compte courant. La commande avec \code{status} contrôle l’installation sans la modifier.
+\note{Ordre des opérations}{Pour reproduire les cinq minutes de charge, exécuter \code{bash suite/balanced.sh} après la démonstration isolée et avant \code{online.sh}. Le code 75 invite à vérifier la charge et les verrous.}
+\proof{\src{README.md}{Prérequis et commandes} \quad \src{docs/Soutenance.md}{Déroulé pour le jury}}
+
+\page{fin}{Bilan}{Conclusion et références}
+PayTanja a relié trois contrôles complémentaires. Le premier mesure le temps nécessaire pour avertir un consommateur Kafka. Le deuxième vérifie qu’une transaction publiée pendant une panne reste exploitable. Le troisième rapproche le bilan quotidien des paiements conservés dans l’historique.
+\sub{Ce que les essais établissent}
+Dans le profil équilibré, les 1\,126 alertes ont toutes respecté l’objectif de cinq secondes pendant cinq minutes. Dans le scénario de panne, le sixième achat a déclenché la rafale attendue après reprise. Le rejeu n’a pas augmenté le nombre de paiements distincts. Enfin, le DAG planifié a retrouvé les sept paiements de la veille et les deux règles déclenchées.
+\sub{Ce qui reste à éprouver}
+Une validation de production exigerait un essai prolongé avec des pointes de charge, une panne au milieu d’un lot et des machines indépendantes pour les répliques. Il faudrait également observer le passage à minuit et mesurer le temps jusqu’à l’affichage effectif dans le navigateur. Les 59 tests locaux réussis complètent les essais d’intégration sans couvrir ces situations.
+\sub{Références et ressources}
+{\smalltab
+\begin{tabularx}{\linewidth}{@{}p{39mm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Ressource} & \textbf{Contenu consultable}\\ \midrule
+\repo{}{Dépôt PayTanja} & Code, instructions, schémas et captures de la plateforme.\\
+\src{docs/spark-validation.md}{Validation Spark} & Règles, fenêtres et contrôles de traitement.\\
+\src{docs/Validation-Ubuntu.md}{Essais Ubuntu} & Installation, panne, reprise et calendrier Airflow.\\
+\src{resultats/alertes-spark.csv}{Mesures brutes} & Délais individuels des 1\,126 alertes.\\
+\src{docs/Soutenance.pptx}{Présentation} & Diaporama de soutenance.\\
+\bottomrule
+\end{tabularx}\par}
+\sub{Déclaration d’assistance}
+GPT a aidé à développer les scripts, préparer les tests, diagnostiquer la VM et rédiger les supports. Les mesures et les captures proviennent des exécutions du projet sur données synthétiques.
+
+\page{annexe}{Annexe}{Deux contrôles complémentaires}
+\sub{Le délai mesuré dans Spark}
+\fig[0.87]{delais.png}{Sur le flux principal, la rafale est détectée en 1,039 s et le montant inhabituel en 4,001 s. Ce délai va du paiement à la détection Spark. Il exclut le transport de l’alerte et le rafraîchissement de la page.}
+\sub{La reprise sur une autre carte}
+\fig[0.87]{captures/trace-11.png}{Lors de l’essai historique sur C0100, cinq achats précèdent la panne. Le sixième est publié pendant l’arrêt. Le compteur atteint six à la reprise.}
+Le scénario complet totalisait 36 paiements. Le consommateur a retrouvé les quatre alertes attendues, sans doublon. Cet essai est distinct de la répétition sur sept paiements décrite page~\pageref{reprise}.
+\proof{\src{suite/Rapport.md}{Journal de résilience} \quad \src{docs/Soutenance.md}{Scénario reproductible}}
+
+\end{document}
