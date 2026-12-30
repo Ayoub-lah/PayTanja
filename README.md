@@ -192,7 +192,18 @@ Avec `cron` actif et les services démarrés, la commande suivante **modifie la 
 bash suite/install_daily.sh
 ```
 
-Le message `CRON_OK` confirme l’installation. Cron vérifie toutes les quinze minutes si le bilan du jour est nécessaire. Le DAG suit le calendrier UTC. Une journée vide peut être ignorée. Pour retirer uniquement cette planification, lancer `bash suite/install_daily.sh remove`.
+Le message `CRON_OK` confirme l’installation. Sur la VM configurée en UTC, cron appelle `suite/daily.sh` à **00 h 00 UTC**, puis toutes les quinze minutes. Le DAG `paytanja_daily` traite la journée UTC précédente. Après un succès, les appels suivants affichent `DEJA_TRAITE` et quittent sans redémarrer Spark. Une entrée vide peut donner une tâche `skipped`.
+
+Laisser la machine hôte et la VM allumées, avec cron, Docker, les trois brokers et le conteneur Spark actifs. Si la VM dort à minuit, le prochain quart d’heure disponible permet de traiter le dernier intervalle terminé. Avec `catchup=False`, plusieurs jours d’arrêt ne créent pas une exécution par jour manqué.
+
+Pour contrôler la planification sans lancer de traitement, utiliser les commandes suivantes.
+
+```bash
+bash suite/install_daily.sh status
+tail -n 20 data/airflow-daily/launch.log
+```
+
+`CRON_ACTIF` confirme le service et la présence d’une seule entrée conforme. Vérifier ensuite `ETAT_DAG` et `BILAN_CONFIRME`. Le contrôle lit uniquement les exécutions planifiées. Il renvoie le code 3 si la journée est en attente ou en cours et 2 si le DAG a échoué. Dans ce dernier cas, consulter les journaux sous `data/airflow-daily/logs/` avant toute relance. Pour retirer uniquement cette planification, lancer `bash suite/install_daily.sh remove`.
 
 ![Bilan manuel des paiements de Tanger et reprise des services après le calcul Airflow](docs/captures/bilan-airflow.png)
 

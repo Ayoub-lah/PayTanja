@@ -40,6 +40,24 @@ Le flux de supervision a reçu deux alertes sans erreur de décodage. À Tanger,
 | Contrôle | Conclusion |
 | --- | --- |
 | Reprise | Le scénario vérifie une panne après validation du lot. Une panne entre envoi Kafka et confirmation locale peut encore nécessiter une déduplication par `alerte_id`. |
-| Airflow | Le scénario appelle les fonctions de calcul directement. Les preuves du DAG concernent le 16 décembre. Les dix lignes du [calcul initial](../resultats/daily.txt), du [rejeu](../resultats/replay.txt) et du [DAG](../resultats/airflow.txt) coïncident après tri, avec 301 paiements et 46 alertes dans six villes. |
+| Airflow | Le scénario appelle les fonctions de calcul directement. Le 16 décembre, les dix lignes du [calcul initial](../resultats/daily.txt), du [rejeu](../resultats/replay.txt) et du [DAG](../resultats/airflow.txt) coïncidaient après tri, avec 301 paiements et 46 alertes dans six villes. Le test planifié est détaillé ci-dessous. |
 | Latence | Le [CSV du profil équilibré](../resultats/alertes-spark.csv) contient 1 126 délais inférieurs à 5 s, avec un maximum de 4,092 s. La démonstration utilise des horodatages simulés et ne mesure pas le délai de reprise. |
 | Versions | Le test Ubuntu porte sur les révisions indiquées ci-dessus. Le réglage IPv4 du client Kafka de soutenance et la correction du test Java 11 ont été ajoutés ensuite. |
+
+## Déclenchement automatique du 30 décembre 2026
+
+Sur la VM de validation réglée en UTC, cron a lancé le [bilan quotidien](../README.md#bilan-quotidien) à 18 h 30 pour la journée du 29 décembre. Les sept paiements synthétiques et les deux alertes provenaient des topics principaux de cette VM. La VM disposait de 6,5 Gio de RAM pendant cet essai.
+
+Le contrôle de charge a bloqué les deux premières tentatives avec le code 75. Kafka 3 redémarrait en boucle. Après vérification des deux répliques encore synchronisées, le fichier de suivi de réplication illisible a été sauvegardé et le broker a reconstruit son état. Les trois répliques se sont resynchronisées.
+
+La tâche en échec a été remise en attente manuellement. À 18 h 35, une entrée cron temporaire a relancé le même lanceur. Cette entrée a ensuite été retirée. Airflow a terminé la même exécution planifiée.
+
+```text
+ETAT_DAG scheduled__2026-12-29T00:00:00+00:00 success success
+ENTREE_KAFKA 7 2
+BRONZE 7 2
+QUALITE 7 7 0
+JOURNEE_OK 2026-12-30
+```
+
+Gold a comptabilisé 5 500 MAD à Tanger, une alerte de montant et une alerte de rafale. Deux contrôles supplémentaires ont renvoyé `DEJA_TRAITE`. La base Airflow contenait une seule exécution pour cet intervalle et la crontab une seule entrée permanente. Le prochain déclenchement prévu par Airflow était le 31 décembre à 00 h 00 UTC. Ce test a vérifié le rattrapage en journée. Le passage à minuit reste à observer.
